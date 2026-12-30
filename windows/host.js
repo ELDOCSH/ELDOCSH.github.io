@@ -36,21 +36,47 @@ function devices() {
   }
 }
 
-/* ---- capture ---- */
-window.grab = async () => {     // main calls this with a user gesture, which Chromium insists on
-  const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, cursor: 'never' }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  window.grabbed = s; return true;
+/* ---- capture: several ways to read the screen, best first. The one that works is remembered. ---- */
+const SOUND = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, media = navigator.mediaDevices;
+const HOW = {
+  full: () => media.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, cursor: 'never' }, audio: SOUND }),
+  silent: () => media.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, cursor: 'never' } }),
+  gdi: null,
+  old: id => media.getUserMedia({ video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxFrameRate: 60, maxWidth: 7680, maxHeight: 4320 } } }),
 };
+window.grab = async (how, id) => {     // main calls this with a user gesture, which Chromium insists on
+  try { window.grabbed = await HOW[how](id); return ''; } catch (e) { return `${e.name}: ${e.message}`; }
+};
+/* frames read by gdi.js, turned into a video track */
+let gdiTrack = null, gdiOut = null, gdiFirst = null;
+async function plainCapture() {
+  gdiTrack = new MediaStreamTrackGenerator({ kind: 'video' }); gdiOut = gdiTrack.writable.getWriter();
+  const first = new Promise((ok, no) => { gdiFirst = { ok, no }; setTimeout(no, 6000, new Error('no frame')); }); await rb.gdi(true); await first; return new MediaStream([gdiTrack]);
+}
+rb.onframe(async f => {
+  if (f.err) { gdiFirst?.no(new Error(f.err)); return; }
+  try { if (gdiOut) { const v = new VideoFrame(f.b, { format: 'BGRX', codedWidth: f.w, codedHeight: f.h, timestamp: Math.round(performance.now() * 1000) }); await gdiOut.write(v); gdiFirst?.ok(); } } catch (e) { gdiFirst?.no(e); }
+  rb.gdiNext();
+});
+function letGoStream(s) { if (!s) return; s.getTracks().forEach(t => { t.onended = null; t.stop(); }); if (gdiTrack && s.getTracks().includes(gdiTrack)) { gdiTrack = gdiOut = null; rb.gdi(false); } }
+// a picture that is reported as fine but never delivers a frame is no use either
+const shows = s => new Promise((ok, no) => { const v = document.createElement('video'); v.muted = true; const t = setTimeout(() => { v.srcObject = null; no(new Error('no frame')); }, 5000); v.onloadeddata = () => { clearTimeout(t); v.srcObject = null; ok(s); }; v.srcObject = s; v.play().catch(() => {}); });
 function capture() {
   return capturing ||= (async () => {
-    for (let i = 0; ; i++) {
+    const why = []; const order = [cfg.how, ...Object.keys(HOW)].filter((h, i, a) => h && h in HOW && a.indexOf(h) === i);
+    for (let round = 0; round < 3; round++) for (const how of order) {
+      let s = null;
       try {
-        mons = await Promise.race([rb.grab(monitor, i < 2), new Promise((_, no) => setTimeout(no, 15000, new Error('timeout')))]); const s = window.grabbed, old = stream; stream = s;
-        s.getVideoTracks()[0].onended = () => { if (stream === s) { stream = null; if (peers.size) swap(); } };
-        old?.getTracks().forEach(t => { t.onended = null; t.stop(); });
-        return s;
-      } catch (e) { if (i > 20) throw e; await new Promise(r => setTimeout(r, 700)); }
+        if (how === 'gdi') { mons = await rb.grab(monitor, how, false); s = await plainCapture(); }
+        else {
+          window.grabbed = null; const r = await Promise.race([rb.grab(monitor, how, how === 'full'), new Promise((_, no) => setTimeout(no, 8000, new Error('timeout')))]);
+          if (r.err) throw new Error(r.err); mons = r; s = await shows(window.grabbed);
+        }
+        const old = stream; stream = s; s.getVideoTracks()[0].onended = () => { if (stream === s) { stream = null; if (peers.size) swap(); } }; if (old !== s) old?.getTracks().forEach(t => { if (t !== gdiTrack) { t.onended = null; t.stop(); } });
+        rb.log('screen: ' + how + (why.length ? ' after ' + why.join(' | ') : '')); if (cfg.how !== how) { cfg.how = how; save(); } return s;
+      } catch (e) { why.push(how + ' ' + (e?.message || e)); letGoStream(s || window.grabbed); if (how === 'gdi') { gdiTrack = gdiOut = null; rb.gdi(false); } }
     }
+    delete cfg.how; throw new Error(why.slice(0, 4).join(' | '));
   })().finally(() => { capturing = null; });
 }
 async function swap(have) {         // another monitor, or the picture ended (lock screen, resolution change)
@@ -60,11 +86,11 @@ async function swap(have) {         // another monitor, or the picture ended (lo
 }
 async function hint(p) {
   const v = p.senders.video, t = v.track; if (!t) return;
-  t.contentHint = p.q === 'fast' ? 'motion' : 'detail';
+  t.contentHint = p.q === 'sharp' ? 'detail' : 'motion';
   const c = v.getParameters(); if (!c.encodings?.length) return;
   c.degradationPreference = { auto: 'balanced', fast: 'maintain-framerate', sharp: 'maintain-resolution' }[p.q];
   const h = t.getSettings().height || 1080;
-  Object.assign(c.encodings[0], { maxBitrate: { auto: 8e6, fast: 25e5, sharp: 15e6 }[p.q], maxFramerate: p.q === 'fast' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1 });
+  Object.assign(c.encodings[0], { maxBitrate: { auto: 12e6, fast: 3e6, sharp: 20e6 }[p.q], maxFramerate: p.q === 'fast' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1 });
   await v.setParameters(c).catch(() => {});
 }
 
@@ -74,7 +100,7 @@ async function hello(id, m, at) {
   let p = peers.get(m.sid); const to = at.replace(/h$/, 'c-' + m.sid);
   if (m.t === 'who') { if (id === 'acct') signal.send(to, id, { t: 'here', sid: m.sid, pc: cfg.room, name: cfg.name }); return; }
   if (m.t === 'hello' && m.pc && m.pc !== cfg.room) return;
-  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => end(p)); return; }
+  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=5000') }).catch(() => end(p)); return; }
   if (m.t !== 'hello') return;
   if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
   for (const o of peers.values()) if (o !== active && o.id === id && o.dev === m.dev) end(o);
@@ -83,10 +109,13 @@ async function hello(id, m, at) {
   status('موبايل بينادي: ' + p.name + '…');
   try {
     // Answer straight away; the picture joins as soon as Windows hands it over.
-    const ice = [...STUN, ...await rb.turn()], s = stream; if (!s) capture().then(() => swap(true)).catch(e => { status('الويندوز رفض تصوير الشاشة: ' + e.message); });
+    const ice = [...STUN, ...await rb.turn()], s = stream; if (!s) capture().then(() => swap(true)).catch(e => { rb.log('screen failed ' + e.message); status('الويندوز رفض تصوير الشاشة'); tell(p, { t: 'nopic' }); });
     if (!peers.has(p.sid)) return;
     const pc = p.pc = new RTCPeerConnection({ iceServers: ice });
-    const ms = new MediaStream(); for (const k of ['video', 'audio']) p.senders[k] = pc.addTransceiver(s?.getTracks().find(t => t.kind === k) || k, { direction: 'sendonly', streams: [ms] }).sender;
+    for (const k of ['video', 'audio']) {     // separate streams: the picture must not wait for the sound
+      const x = pc.addTransceiver(s?.getTracks().find(t => t.kind === k) || k, { direction: 'sendonly', streams: [new MediaStream()] }); p.senders[k] = x.sender;
+      if (k === 'video') { const c = RTCRtpSender.getCapabilities('video').codecs, h = c.filter(o => /h264/i.test(o.mimeType) && /packetization-mode=1/.test(o.sdpFmtpLine)); try { x.setCodecPreferences([...h, ...c.filter(o => !h.includes(o) && !/av1|vp9/i.test(o.mimeType))]); } catch {} }   // H.264 runs on the graphics card
+    }
     pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') status('الموبايل نادى، بس الشبكة منعت الاتصال'); if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
     const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
     p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
@@ -164,7 +193,7 @@ function end(p) {
   if (!peers.delete(p.sid)) return;
   clearTimeout(p.timer); p.pc?.close();
   if (p === active) { active = null; rb.input({ t: 'up' }); rb.connected(null); $('live').hidden = true; devices(); }
-  if (!peers.size) { clearTimeout(idle); idle = setTimeout(() => { stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; }, 20000); }
+  if (!peers.size) { clearTimeout(idle); idle = setTimeout(() => { letGoStream(stream); stream = null; }, 20000); }
 }
 rb.onlock(l => { locked = l; if (active) tell(active, { t: 's', locked, mons }); if (!l && peers.size) swap(); });
 rb.onclip(s => { if (active?.clip) tell(active, { t: 'clip', s }); });

@@ -17,7 +17,7 @@ button,input,output{font:inherit;color:inherit}button{border:0;background:none;t
 .set:active{transform:scale(.985)}
 .set strong{font-size:clamp(26px,8.4vw,42px);font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .set span{font-weight:600;font-size:17px;background:var(--mango);color:var(--plum);border-radius:99px;padding:7px 22px}
-.set .i{position:absolute;inset-inline-end:8%;bottom:11%;width:54px;height:54px;color:var(--lift2)}
+.set.pic{background-size:cover;background-position:center}.set.pic .i{display:none}.set.pic strong{font-size:22px;order:1;text-shadow:0 1px 6px #1e0d24}.set.pic{justify-content:flex-end;gap:8px;padding:6%}.set.pic span{order:2}.set .i{position:absolute;inset-inline-end:8%;bottom:11%;width:54px;height:54px;color:var(--lift2)}
 .foot{grid-column:1/-1;justify-self:center;width:34%;height:30px;background:var(--plum);clip-path:polygon(24% 0,76% 0,84% 78%,100% 78%,100% 100%,0 100%,0 78%,16% 78%)}
 .pc .wake{justify-self:start;display:flex;gap:8px;align-items:center;min-height:48px;font-weight:600;padding:0 4px}.pc .del{grid-column:2;display:flex;gap:8px;align-items:center;min-height:48px;padding:0 4px;color:#6d3b12;font-weight:500}.wake .i,.del .i{width:22px;height:22px}
 #pcs.many{gap:12px}#pcs.many .set{aspect-ratio:auto;padding:20px 24px;border-radius:16px;gap:14px}#pcs.many .set strong{font-size:22px}#pcs.many .foot,#pcs.many .set .i{display:none}
@@ -58,17 +58,15 @@ nav button.on{background:var(--mango);color:var(--plum)}nav button.on .i{color:i
 
 /* ---- upright: picture on top, a real trackpad under it ---- */
 @media(orientation:portrait){
-#room:not(.desk){grid-template:"mid mid" auto "tpad tpad" minmax(0,1fr) "keys keys" auto "r1 r2" auto/2fr 3fr!important}
-#room:not(.desk) #mid{aspect-ratio:var(--ar,16/9);max-height:62vh;width:100%}
+#room:not(.desk){grid-template:"mid mid" minmax(0,1fr) "tpad tpad" auto "keys keys" auto "r1 r2" auto/2fr 4fr!important}
 #room:not(.desk)>nav{flex-direction:row;padding:6px 4px 8px}#room:not(.desk)>nav button{flex:1 1 0;height:58px;margin:0 1px;font-size:11px;white-space:nowrap}#room:not(.desk) #ping,#room:not(.desk) #right,#room:not(.desk) #drag{display:none}
-#room:not(.desk):not(.gaming):not(.bare) #tpad{display:grid}
+#room.tp:not(.desk):not(.gaming):not(.bare):not(.fing) #tpad{display:grid}#room:not(.desk) #game{display:none}
 #room.bare:not(.desk) #mid,#room.gaming:not(.desk) #mid{max-height:none}#room.bare:not(.desk){grid-template-rows:minmax(0,1fr) 0 0 0!important}#room.bare:not(.desk) #mid{aspect-ratio:auto}
 }
-#tpad{grid-template:"s w" minmax(0,1fr) "b b" 64px/minmax(0,1fr) 46px;gap:8px;padding:12px;direction:ltr;min-height:0}
-#surface{grid-area:s;background:var(--lift);border-radius:26px 10px 10px 10px;display:grid;place-items:center;color:#8d6b99;touch-action:none;font-weight:500;overflow:hidden}
-#strip{grid-area:w;border-radius:10px 26px 10px 10px;touch-action:none;background:linear-gradient(var(--lift) 9px,var(--lift2) 9px) 0 0/100% 12px}
-#lb,#rb{grid-row:2;height:64px;background:var(--lift);touch-action:none}#lb{grid-column:1/3;width:calc(50% - 4px);justify-self:start;border-radius:10px 10px 10px 26px}#rb{grid-column:1/3;width:calc(50% - 4px);justify-self:end;border-radius:10px 10px 26px 10px}#lb,#rb{display:grid;place-items:center;color:#8d6b99}#lb.hit,#rb.hit{background:var(--mango);color:var(--plum)}
-.typing #tpad{grid-template-rows:minmax(0,1fr) 44px}.typing #lb,.typing #rb{height:44px}.typing #surface span{display:none}
+#tpad{grid-template-columns:62px minmax(0,1fr) 62px;gap:7px;padding:8px 10px 2px;height:112px;direction:ltr}
+#surface{background:var(--lift);border-radius:8px;display:grid;place-items:center;color:#a07fac;touch-action:none;font-size:13px;overflow:hidden}
+#lb,#rb{display:grid;place-items:center;background:var(--lift);touch-action:none;color:#a07fac;padding:0}#lb{border-radius:22px 8px 8px 22px}#rb{border-radius:8px 22px 22px 8px}#lb.hit,#rb.hit{background:var(--mango);color:var(--plum)}
+.typing #tpad{height:84px}.fing #arrow,.fing #right,.fing #drag{display:none}
 
 /* ---- laptop: one slim strip above the picture ---- */
 #room.desk{grid-template:"r1 r2" auto "mid mid" minmax(0,1fr)/auto 1fr}.desk>nav{flex-direction:row;padding:5px 8px;justify-content:flex-start}.desk>#r2{justify-content:flex-end}
@@ -104,5 +102,6 @@ nav button.on{background:var(--mango);color:var(--plum)}nav button.on .i{color:i
 #stick{position:absolute;left:26px;bottom:22px;width:140px;height:140px;border-radius:50%;background:#41235080;box-shadow:inset 0 0 0 1.5px #fff3e23d}#stick b{position:absolute;left:41px;top:41px;width:58px;height:58px;border-radius:50%;background:var(--ink);opacity:.8;pointer-events:none}
 #acts{position:absolute;right:18px;bottom:18px;display:grid;grid-template-columns:repeat(4,58px);gap:9px;place-items:center;pointer-events:none}#acts button{pointer-events:auto}#pad #acts .big{width:84px;height:84px;grid-area:2/4/4/5;background:#ffb531b8;color:var(--plum)}#acts .big .i{width:38px;height:38px}#acts [data-g=k32]{grid-area:3/3}
 @media(max-width:560px){#acts{right:14px;bottom:26px;gap:12px;grid-template-columns:repeat(3,58px)}#pad #acts .big{width:72px;height:72px;grid-area:auto}#acts [data-g=k32]{grid-area:auto}#stick{left:16px;bottom:40px}}
+@media(orientation:landscape){#game2{display:none!important}}.desk #game2,.desk #finger,.desk #turn{display:none!important}
 #mid{view-transition-name:pc}::view-transition-group(pc){animation-duration:.28s}::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
 @media(prefers-reduced-motion:reduce){*,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}

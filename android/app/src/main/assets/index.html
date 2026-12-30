@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: 'self';media-src blob: mediastream:;style-src 'self' 'unsafe-inline';connect-src wss: ws:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: blob: 'self';media-src blob: mediastream:;style-src 'self' 'unsafe-inline';connect-src wss: ws:">
 <title>ريموت البيت</title><link rel="stylesheet" href="style.css"></head><body>
 
 <main id="home">
@@ -20,26 +20,26 @@
 <div id="helper" hidden><h1>الجهاز ده بيشغّل الكمبيوتر</h1><p>سيبه مفتوح كده، على الشاحن وعلى واي فاي البيت.</p><p id="helplog" role="status"></p><button id="nohelp">وقف المساعدة</button></div>
 
 <div id="room" hidden>
-  <nav id="r1" aria-label="أدوات التحكم"><button id="kbd" data-i="keyboard"><span>كيبورد</span></button><button id="right" data-i="right"><span>كليك يمين</span></button><button id="drag" data-i="drag" aria-pressed="false"><span>سحب</span></button><button id="game" data-i="game"><span>ألعاب</span></button></nav>
+  <nav id="r1" aria-label="أدوات التحكم"><button id="kbd" data-i="keyboard"><span>كيبورد</span></button><button id="finger" data-i="finger" aria-pressed="false"><span>صباعي</span></button><button id="right" data-i="right"><span>كليك يمين</span></button><button id="drag" data-i="drag" aria-pressed="false"><span>سحب</span></button><button id="game" data-i="game"><span>ألعاب</span></button></nav>
   <div id="mid">
-    <div id="stage" tabindex="0"><video id="view" autoplay playsinline></video>
+    <div id="stage" tabindex="0"><video id="view" autoplay playsinline muted></video>
       <svg id="arrow" viewBox="0 0 22 30"><path d="M2 2v21l5.4-4.8 3.6 8.6 4-1.7-3.6-8.4 7.4-.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
       <textarea id="typer" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="الكتابة على الكمبيوتر"></textarea></div>
-    <div id="note" role="status" hidden></div>
+    <audio id="sound" autoplay></audio><div id="note" role="status" hidden></div>
     <div id="xfer" role="status" hidden><span id="xname"></span><progress id="xbar" max="1"></progress><button id="xstop">الغي</button></div>
     <button id="fab" data-i="menu" aria-label="اظهر الأدوات"></button>
   </div>
-  <div id="tpad"><div id="surface"><span>لوحة اللمس</span></div><div id="strip" aria-hidden="true"></div><button id="lb" data-i="left" aria-label="كليك شمال"></button><button id="rb" data-i="right" aria-label="كليك يمين"></button></div>
-  <nav id="r2" aria-label="البرنامج"><button id="menu" data-i="menu" aria-expanded="false"><span>القايمة</span></button><button id="full" data-i="full" hidden><span>ملء الشاشة</span></button><button id="hide" data-i="hide"><span>إخفاء</span></button><button id="out" data-i="exit"><span>خروج</span></button><output id="ping"></output></nav>
+  <div id="tpad"><button id="lb" data-i="left" aria-label="كليك شمال"></button><div id="surface"><span>حرّك السهم من هنا</span></div><button id="rb" data-i="right" aria-label="كليك يمين"></button></div>
+  <nav id="r2" aria-label="البرنامج"><button id="menu" data-i="menu" aria-expanded="false"><span>القايمة</span></button><button id="full" data-i="full" hidden><span>ملء الشاشة</span></button><button id="turn" data-i="turn"><span>لف الشاشة</span></button><button id="hide" data-i="hide"><span>إخفاء</span></button><button id="out" data-i="exit"><span>خروج</span></button><output id="ping"></output></nav>
   <div id="keys"><button id="nokbd" data-i="done" aria-label="اقفل الكيبورد"></button><button data-mod="17">Ctrl</button><button data-mod="16">Shift</button><button data-mod="18">Alt</button><button data-mod="91">Win</button><i></i><button data-key="27">Esc</button><button data-key="9">Tab</button><button data-key="13">Enter</button><button data-key="46">Del</button><button data-key="37" aria-label="سهم شمال">←</button><button data-key="38" aria-label="سهم فوق">↑</button><button data-key="40" aria-label="سهم تحت">↓</button><button data-key="39" aria-label="سهم يمين">→</button></div>
 
   <div id="sheet" hidden><div id="card">
     <div class="duo"><button id="up" data-i="up"><span>ابعت ملف للكمبيوتر</span></button><button id="get" data-i="down"><span>هات ملف من الكمبيوتر</span></button></div>
-    <div class="tiles"><button data-combo="91,68" data-i="desk"><span>سطح المكتب</span></button><button data-combo="18,9" data-i="switch"><span>بدّل البرامج</span></button><button data-combo="18,115" data-i="close"><span>اقفل النافذة</span></button><button data-combo="18,16" data-i="lang"><span>غيّر اللغة</span></button><button data-combo="17,16,27" data-i="task"><span>Task Manager</span></button><button id="winkey" data-i="win"><span>Win</span></button><button id="mon" data-i="screens" hidden><span>الشاشة التانية</span></button></div>
+    <div class="tiles"><button data-combo="91,68" data-i="desk"><span>سطح المكتب</span></button><button data-combo="18,9" data-i="switch"><span>بدّل البرامج</span></button><button data-combo="18,115" data-i="close"><span>اقفل النافذة</span></button><button data-combo="18,16" data-i="lang"><span>غيّر اللغة</span></button><button data-combo="17,16,27" data-i="task"><span>Task Manager</span></button><button id="game2" data-i="game"><span>ألعاب</span></button><button id="winkey" data-i="win"><span>Win</span></button><button id="mon" data-i="screens" hidden><span>الشاشة التانية</span></button></div>
     <div class="rows">
-      <div id="touchrow"><span>اللمس على الصورة</span><div class="seg" id="touch"><button data-v="pad">زي الماوس</button><button data-v="direct">مكان الصباع</button></div></div>
       <label id="speedrow"><span>سرعة السهم</span><input id="speed" type="range" min="0.4" max="3" step="0.1"><output id="speedv"></output></label>
       <div><span>الصورة</span><div class="seg" id="qual"><button data-v="auto">تلقائي</button><button data-v="fast">أسرع</button><button data-v="sharp">أوضح</button></div></div>
+      <button id="tpsw" role="switch"><span>لوحة الماوس تحت الصورة</span><b></b></button>
       <button id="snd" role="switch" aria-checked="true"><span>صوت الكمبيوتر</span><b></b></button>
       <button id="clip" role="switch"><span>نسخ ولصق مشترك</span><b></b></button>
     </div>

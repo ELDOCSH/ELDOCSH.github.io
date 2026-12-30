@@ -1,7 +1,7 @@
 {
  "name": "remote-elbeit",
  "productName": "Remote ElBeit",
- "version": "1.3.0",
+ "version": "1.4.0",
  "description": "ريموت البيت",
  "author": "ELDOCSH",
  "private": true,
@@ -24,7 +24,8 @@
    "!test"
   ],
   "asarUnpack": [
-   "**/koffi/**"
+   "**/koffi/**",
+   "gdi.js"
   ],
   "npmRebuild": false,
   "win": {

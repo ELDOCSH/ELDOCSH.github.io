@@ -1,7 +1,7 @@
 const { contextBridge: c, ipcRenderer: i } = require('electron');
 c.exposeInMainWorld('rb', {
   load: () => i.invoke('load'), save: v => i.invoke('save', v), qr: t => i.invoke('qr', t), turn: () => i.invoke('turn'),
-  grab: (n, audio) => i.invoke('grab', { n, audio }), where: () => i.invoke('where'), autostart: v => i.invoke('autostart', v),
+  grab: (n, how, audio) => i.invoke('grab', { n, how, audio }), gdi: on => i.invoke('gdi', on), gdiNext: () => i.send('gdinext'), onframe: f => i.on('frame', (_, m) => f(m)), where: () => i.invoke('where'), autostart: v => i.invoke('autostart', v),
   paired: () => i.invoke('paired'), viewer: () => i.send('viewer'),
   input: m => i.send('input', m), connected: n => i.send('connected', n),
   macs: () => i.invoke('macs'), clip: s => i.send('clip', s), power: v => i.send('power', v), wakeSetup: () => i.invoke('wakesetup'), noLock: () => i.invoke('nolock'),

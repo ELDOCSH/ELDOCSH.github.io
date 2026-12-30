@@ -34,6 +34,12 @@ $p=New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highes
   if (on === false) await ps(`Unregister-ScheduledTask -TaskName ${TASK} -Confirm:$false`);
   return (await ps(`if(Get-ScheduledTask -TaskName ${TASK} -ErrorAction SilentlyContinue){'yes'}`)) === 'yes';
 }
+let gdi = null;
+function reader(onframe) {
+  const w = new (require('worker_threads').Worker)(path.join(__dirname, 'gdi.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep), { workerData: rect() });
+  let at = JSON.stringify(rect()); const t = setInterval(() => { const r = rect(); if (JSON.stringify(r) !== at) { at = JSON.stringify(r); w.postMessage(r); } }, 1000);
+  w.on('message', onframe); w.on('error', e => onframe({ err: e.message })); w.on('exit', () => clearInterval(t)); return w;
+}
 function rect() {
   const d = target || screen.getPrimaryDisplay();
   return WIN ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
@@ -53,7 +59,12 @@ function handlers() {
   });
   h('qr', t => require('qrcode').toDataURL(t, { margin: 2, width: 580, errorCorrectionLevel: 'M' }));
   h('autostart', autostart);
-  h('grab', async ({ n, audio }) => { index = n | 0; sound = !!audio; const { n: count } = await pick(); await win.webContents.executeJavaScript('grab()', true); return count; });
+  h('grab', async ({ n, how, audio }) => {
+    index = n | 0; sound = !!audio; const { s, n: count } = await pick(); if (how === 'gdi') return count;
+    const err = await win.webContents.executeJavaScript(`grab(${JSON.stringify(String(how))},${JSON.stringify(s.id)})`, true); return err ? { err } : count;
+  });
+  h('gdi', on => { gdi?.postMessage('stop'); gdi = null; if (on) gdi = reader(f => win.webContents.send('frame', f)); });
+  ipcMain.on('gdinext', e => { if (e.sender === win.webContents) gdi?.postMessage('next'); });
   h('turn', async () => {
     const t = load().turn; if (!t?.id || !t.token) return [];
     try {
@@ -96,6 +107,8 @@ function openViewer(show = true) {
   return viewer;
 }
 app.whenReady().then(async () => {
+  const out = process.argv.find(a => a.startsWith('--readtest='))?.slice(11);    // used by the build to check the installed files
+  if (out) { const w = reader(f => { fs.writeFileSync(out, f.err ? 'FAIL ' + f.err : `OK ${f.w}x${f.h} ${f.b.length}`); w.postMessage('stop'); setTimeout(() => app.exit(0), 200); }); return; }
   if (WIN) input = require('./input').create(rect);
   handlers(); Menu.setApplicationMenu(null);
   const ses = session.fromPartition('persist:host');

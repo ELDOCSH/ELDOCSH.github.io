@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), stage = $('stage'), video = $('view'), arrow = $('arrow'), typer = $('typer'), note = $('note');
 const desktop = matchMedia('(pointer:fine)').matches && !window.Native;
 const phoneName = () => { try { return Native.name(); } catch { return new URLSearchParams(location.search).get('name') || 'موبايل'; } };
-if (desktop) { for (const i of ['scan', 'kbd', 'drag', 'right', 'touch', 'speedrow']) $(i).hidden = true; $('full').hidden = false; $('arrow').style.display = 'none'; $('touchrow').hidden = true; $('code').placeholder = 'اكتب الكود هنا'; $('room').classList.add('desk'); }
+if (desktop) { for (const i of ['tpsw', 'scan', 'kbd', 'drag', 'right', 'speedrow']) $(i).hidden = true; $('full').hidden = false; $('arrow').style.display = 'none'; $('code').placeholder = 'اكتب الكود هنا'; $('room').classList.add('desk'); }
 
 /* ---------- home: saved computers and the QR scanner ---------- */
 const pcs = () => { try { return JSON.parse(localStorage.pcs || '[]'); } catch { return []; } };
@@ -10,20 +10,27 @@ const uid = p => p.pc || p.room;     // several computers can share one account
 const keep = l => { localStorage.pcs = JSON.stringify(l); };
 function home(text) { look4(); paintHome(text); }
 function paintHome(text) {
-  const mine = acct(); $('login').hidden = !!mine; $('me').hidden = !mine; if (mine) $('me').firstChild.textContent = 'حساب ' + mine.name;
+  turnPhone(); const mine = acct(); $('login').hidden = !!mine; $('me').hidden = !mine; if (mine) $('me').firstChild.textContent = 'حساب ' + mine.name;
   $('room').hidden = $('cam').hidden = $('helper').hidden = true; $('behelper').hidden = !box || !pcs().some(p => p.macs?.length); $('home').hidden = false; $('msg').textContent = text || '';
   const l = pcs(); $('code').value = ''; $('scan').querySelector('span').textContent = l.length ? 'اربط كمبيوتر تاني' : 'صوّر الكود'; $('pcs').textContent = ''; $('pcs').classList.toggle('many', l.length > 1);
   const make = (cls, text, ic, fn) => { const b = document.createElement('button'), s = document.createElement('span'); b.className = cls; if (ic) b.innerHTML = icon(ic); s.textContent = text; b.append(s); b.onclick = fn; return b; };
-  const screen = (big, act, ic, fn, note) => { const b = make('set', act, ic, fn), s = document.createElement('strong'); s.textContent = big; if (note) { const e = document.createElement('em'); e.textContent = note; e.className = note === UP ? 'up' : ''; s.append(document.createElement('br'), e); } b.prepend(s); return b; };
+  const screen = (big, act, ic, fn, note, pic) => { const b = make('set', act, ic, fn), s = document.createElement('strong'); s.textContent = big; if (note) { const e = document.createElement('em'); e.textContent = note; e.className = note === UP ? 'up' : ''; s.append(document.createElement('br'), e); } b.prepend(s); if (pic) { b.classList.add('pic'); b.style.backgroundImage = `linear-gradient(#2a133100 35%,#2a1331e0),url(${pic})`; } return b; };
   const foot = () => { const f = document.createElement('div'); f.className = 'foot'; return f; };
   if (!l.length) { const d = document.createElement('div'); d.className = 'pc'; d.append(mine ? screen('بدوّر على كمبيوترك', 'دوّر تاني', 'monitor', () => look4()) : screen('كمبيوترك بحسابك', 'سجل دخول', 'monitor', () => $('uname').focus()), foot()); $('pcs').append(d); }
   for (const p of l) {
     const d = document.createElement('div'); d.className = 'pc';
-    const a = screen(p.name, 'افتحه', 'desk', () => grow(a, () => enter(p)), p.pc ? (near.has(p.pc) ? UP : 'مش باين دلوقتي') : '');
-    const b = make('del', 'امسحه', 'trash', () => { if (b.dataset.sure) { keep(pcs().filter(x => uid(x) !== uid(p))); home(); } else { b.dataset.sure = 1; b.lastChild.textContent = 'متأكد؟'; } });
+    const a = screen(p.name, 'افتحه', 'desk', () => grow(a, () => enter(p)), p.pc ? (near.has(p.pc) ? UP : 'مش باين دلوقتي') : '', shots()[uid(p)]);
+    const b = make('del', 'امسحه', 'trash', () => { if (b.dataset.sure) { keep(pcs().filter(x => uid(x) !== uid(p))); const all = shots(); delete all[uid(p)]; localStorage.shots = JSON.stringify(all); home(); } else { b.dataset.sure = 1; b.lastChild.textContent = 'متأكد؟'; } });
     d.append(a, foot()); if (p.macs?.length && p.wake) d.append(make('wake', 'شغّله لو مقفول', 'power', () => grow(a, () => wake(p)))); d.append(b); $('pcs').append(d);
   }
 }
+/* a small picture of each computer as it last looked, kept on this device only */
+function shots() { try { return JSON.parse(localStorage.shots || '{}'); } catch { return {}; } }
+function snap() {
+  if (!live || !video.videoWidth || locked || !pcinfo) return; const c = document.createElement('canvas'); c.width = 560; c.height = Math.round(560 * video.videoHeight / video.videoWidth); c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  const all = shots(), known = pcs().map(uid); for (const k of Object.keys(all)) if (!known.includes(k)) delete all[k]; if (!known.includes(uid(pcinfo))) return; all[uid(pcinfo)] = c.toDataURL('image/jpeg', .6); try { localStorage.shots = JSON.stringify(all); } catch {}
+}
+setInterval(snap, 15000);
 /* the monitor on the home page grows into the real picture */
 function grow(el, go) {
   if (!document.startViewTransition) return go();
@@ -51,7 +58,7 @@ $('login').onsubmit = async e => {
   e.preventDefault(); const n = $('uname').value, p = $('upass').value, bad = weak(n, p), b = $('login').querySelector('button'); if (bad) { $('msg').textContent = bad; return; }
   b.disabled = true; $('msg').textContent = 'لحظة…'; try { localStorage.acct = JSON.stringify(await account(n, p)); } finally { b.disabled = false; } $('upass').value = ''; document.activeElement?.blur?.(); home();
 };
-$('logout').onclick = () => { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); home(); };
+$('logout').onclick = () => { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); delete localStorage.shots; home(); };
 let eye;
 $('scan').onclick = async () => {
   try { eye = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
@@ -85,8 +92,8 @@ window.back = () => { if (eye) { shut(); home(); return true; } if (!$('room').h
 let pcinfo, want = false, signal, sid, pc, moves, ctl, live = false, tries = 0, timer, again, n = 0, locked = false, since = 0, failed = false;
 const LOCK = 'الكمبيوتر على شاشة القفل. لازم حد يفتحه من البيت.';
 function say(text, button, fn) { note.textContent = text || ''; note.hidden = !text; if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = fn; note.append(b); } }
-function enter(p) { quiet(); pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
-function leave(text) { play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
+function enter(p) { quiet(); pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; turnPhone(); if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
+function leave(text) { snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
 function drop() {
   clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; if (!want) { signal?.close(); signal = null; }
   if (pc) { pc.onconnectionstatechange = null; pc.close(); } pc = moves = ctl = null;
@@ -123,7 +130,7 @@ async function accept(m, me, info, to) {
   const p = pc = new RTCPeerConnection({ iceServers: m.ice || STUN });
   p.ontrack = e => {
     try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {}
-    if (e.track.kind === 'video') { video.srcObject = e.streams[0]; video.play().catch(() => {}); }
+    if (e.track.kind === 'video') { video.srcObject = new MediaStream([e.track]); video.play().catch(() => {}); } else { $('sound').srcObject = new MediaStream([e.track]); $('sound').play().catch(() => {}); }   // apart, so sound never holds the picture back
   };
   p.onconnectionstatechange = () => {
     if (p !== pc) return;
@@ -143,10 +150,11 @@ async function accept(m, me, info, to) {
 let heard = 0;
 function message(m) {
   heard = Date.now();
-  if (m.t === 's') { locked = m.locked; $('mon').hidden = m.mons < 2; say(locked ? LOCK : ''); }
+  if (m.t === 's') { locked = m.locked; $('mon').hidden = m.mons < 2; say(locked ? LOCK : video.videoWidth ? '' : 'اتوصلنا، مستني صورة الشاشة…'); }
   else if (m.t === 'at') { if (!placed || m.f) moveLocal(m.x, m.y); placed = true; }
   else if (m.t === 'clip') clipIn(m.s);
   else if (m.t === 'info') { pcinfo = { ...pcinfo, macs: m.macs, wake: m.wake }; keep(pcs().map(x => uid(x) === uid(pcinfo) ? pcinfo : x)); }
+  else if (m.t === 'nopic') say('الكمبيوتر متوصل، بس الويندوز رافض يدّي صورة الشاشة. اقفل البرنامج على الكمبيوتر وافتحه تاني.');
   else if (m.t === 'nofile') xfer('ما اخترتش ملف');
   else if (m.t === 'pong') $('ping').textContent = Math.round(performance.now() - m.at) + ' ms';
   else if (m.t === 'paired' && !pcinfo.pc) { pcinfo = { room: m.room, name: m.name, id: m.id, key: m.key }; keep([pcinfo, ...pcs().filter(x => x.room !== pcinfo.room)]); }
@@ -161,7 +169,7 @@ addEventListener('online', () => { if (want) { tries = 0; connect(); } });
 /* ---------- picture, zoom, and a cursor drawn on the phone so it never waits for the network ---------- */
 let W = 16, H = 9, scale = 1, zoom = 1, px = 0, py = 0, cx = .5, cy = .5, dirty = false;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-video.addEventListener('resize', layout); video.addEventListener('playing', () => video.classList.add('on')); video.addEventListener('emptied', () => { if (!video.srcObject) video.classList.remove('on'); }); new ResizeObserver(() => layout()).observe(stage);
+video.addEventListener('resize', layout); video.addEventListener('playing', () => { video.classList.add('on'); if (live && !locked) say(''); }); video.addEventListener('emptied', () => { if (!video.srcObject) video.classList.remove('on'); }); new ResizeObserver(() => layout()).observe(stage);
 function layout() { if (video.videoWidth) { W = video.videoWidth; H = video.videoHeight; } $('room').style.setProperty('--ar', W + '/' + H); scale = Math.min(stage.clientWidth / W, stage.clientHeight / H) || 1; video.style.width = W * scale + 'px'; video.style.height = H * scale + 'px'; draw(); }
 function draw() {
   const sw = stage.clientWidth, sh = stage.clientHeight, w = W * scale * zoom, h = H * scale * zoom;
@@ -180,6 +188,8 @@ function loop() {
 requestAnimationFrame(loop);
 function push() { if (live && moves?.readyState === 'open' && moves.bufferedAmount < 2000) moves.send(JSON.stringify({ t: 'm', n: ++n, x: cx, y: cy })); }
 function button(b, d) { dirty = false; settle = 0; draw(); send({ t: 'b', b, d, n: ++n, x: cx, y: cy }); }
+/* a finger tap: the computer decides whether this spot needs one click or two to open */
+function tapOpen() { dirty = false; settle = 0; send({ t: 'tap', n: ++n, x: cx, y: cy }); clearMods(); }
 function click(b) { button(b, 1); button(b, 0); clearMods(); }
 
 /* ---------- a real mouse, when this runs on a laptop ---------- */
@@ -195,7 +205,7 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('wheel', e => { e.preventDefault(); const k = e.deltaMode ? 40 : 1.2; wheel(e.deltaX * k, e.deltaY * k); }, { passive: false });
 
 /* ---------- settings kept on this device ---------- */
-const set = { touch: 'pad', speed: 1, clip: true, arrows: false, hidden: false, seen: false, q: 'auto', fab: [.94, .8], helper: false };
+const set = { touch: 'pad', speed: 1.2, clip: true, arrows: false, hidden: false, seen: false, tpad: true, land: false, q: 'auto', fab: [.94, .8], helper: false };
 try { Object.assign(set, JSON.parse(localStorage.set || '{}')); } catch {}
 const keepSet = () => { localStorage.set = JSON.stringify(set); paint(); };
 
@@ -220,7 +230,7 @@ const onMove = e => {
   const f = fingers.get(e.pointerId); if (!f) return;
   const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; moved += Math.hypot(dx, dy);
   if (fingers.size === 1 && most === 1) {
-    if (touching === 'pad') { if (moved < 4) return; const k = set.speed * (1.1 + Math.min(1.6, Math.hypot(dx, dy) / 12)); return moveTo(cx + dx * k / (W * scale * zoom), cy + dy * k / (H * scale * zoom)); }
+    if (touching === 'pad') { if (moved < 4) return; const k = set.speed * (1.25 + Math.min(2.6, Math.hypot(dx, dy) / 9)); return moveTo(cx + dx * k / (W * scale * zoom), cy + dy * k / (H * scale * zoom)); }
     if (moved < 10) return; clearTimeout(press);
     if (long && !holding) { holding = true; button(0, 1); }
     if (holding) at(e); else { mode = 'scroll'; wheel(-dx * 3, -dy * 3); }
@@ -236,7 +246,7 @@ function lift(e) {
   const up = e.type === 'pointerup', tap = up && Date.now() - downAt < 260 && moved < 12;
   if (holding) { holding = false; button(0, 0); clearMods(); lastTap = 0; return; }
   if (mode) return;
-  if (touching === 'direct') { if (up && most === 1 && moved < 10) { if (long) click(2); else { click(0); lastTap = Date.now(); } } else if (tap && most === 2) click(2); return; }
+  if (touching === 'direct') { if (up && most === 1 && moved < 10) { if (long) click(2); else { tapOpen(); lastTap = Date.now(); } } else if (tap && most === 2) click(2); return; }
   if (tap) { if (most === 2) click(2); else if (most === 1 && !locking) { click(0); lastTap = Date.now(); } }
 }
 onDown(stage, () => set.touch); onDown($('surface'), () => 'pad');
@@ -246,8 +256,7 @@ for (const [id, b] of [['lb', 0], ['rb', 2]]) {
   const el = $(id); let on = false; const go = d => { if (on === d) return; on = d; el.classList.toggle('hit', d); button(b, +d); if (!d) clearMods(); };
   el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); go(true); }); for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => go(false));
 }
-{ let y = null, sum = 0; const s = $('strip'); s.addEventListener('pointerdown', e => { e.preventDefault(); s.setPointerCapture(e.pointerId); y = e.clientY; });
-  s.addEventListener('pointermove', e => { if (y === null) return; const d = e.clientY - y; y = e.clientY; sum += d; s.style.backgroundPositionY = sum + 'px'; wheel(0, d * 4); }); for (const t of ['pointerup', 'pointercancel']) s.addEventListener(t, () => { y = null; }); }
+
 $('drag').onclick = () => { locking = !locking; if (set.touch === 'pad') button(0, locking ? 1 : 0); $('drag').classList.toggle('on', locking); $('drag').setAttribute('aria-pressed', locking); };
 function noDrag() { locking = holding = false; $('drag').classList.remove('on'); }
 $('right').onclick = () => click(2);
@@ -291,10 +300,10 @@ $('menu').onclick = () => sheet($('sheet').hidden); $('sheet').onclick = e => { 
 function showBar(on) { set.hidden = !on; keepSet(); if (!on) { sheet(false); typer.blur(); } }
 $('hide').onclick = () => showBar(false);
 function paint() {
-  const c = $('room').classList, typing = !desktop && document.activeElement === typer; c.toggle('gaming', gaming); c.toggle('typing', typing && !gaming); c.toggle('bare', set.hidden && !typing && !gaming);
+  const c = $('room').classList, typing = !desktop && document.activeElement === typer; c.toggle('gaming', gaming); c.toggle('typing', typing && !gaming); c.toggle('tp', set.tpad); $('tpsw').setAttribute('aria-checked', set.tpad); c.toggle('fing', set.touch === 'direct' && !desktop); $('finger').classList.toggle('on', set.touch === 'direct'); $('finger').setAttribute('aria-pressed', set.touch === 'direct'); c.toggle('bare', set.hidden && !typing && !gaming);
   $('fab').style.left = `clamp(6px,calc(${set.fab[0] * 100}% - 24px),calc(100% - 54px))`; $('fab').style.top = `clamp(6px,calc(${set.fab[1] * 100}% - 24px),calc(100% - 54px))`;
-  for (const [id, v] of [['touch', set.touch], ['qual', set.q]]) for (const b of $(id).children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); } $('speed').value = set.speed; $('speedv').textContent = '×' + (+set.speed).toFixed(1);
-  $('clip').setAttribute('aria-checked', set.clip); $('snd').setAttribute('aria-checked', !video.muted); $('wasd').textContent = set.arrows ? 'الأسهم' : 'WASD';
+  for (const [id, v] of [['qual', set.q]]) for (const b of $(id).children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); } $('speed').value = set.speed; $('speedv').textContent = '×' + (+set.speed).toFixed(1);
+  $('clip').setAttribute('aria-checked', set.clip); $('snd').setAttribute('aria-checked', !$('sound').muted); $('wasd').textContent = set.arrows ? 'الأسهم' : 'WASD';
 }
 let fabAt = null;
 $('fab').addEventListener('pointerdown', e => { fabAt = [e.clientX, e.clientY, false]; $('fab').setPointerCapture(e.pointerId); });
@@ -302,8 +311,10 @@ $('fab').addEventListener('pointermove', e => { if (!fabAt) return; if (Math.hyp
 let fabDragged = false;
 $('fab').addEventListener('pointerup', () => { fabDragged = !!fabAt?.[2]; fabAt = null; if (fabDragged) keepSet(); });
 $('fab').onclick = () => { if (!fabDragged) showBar(true); fabDragged = false; };
-$('touch').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (locking) { if (set.touch === 'pad') button(0, 0); noDrag(); } set.touch = v; keepSet(); draw(); };
+$('finger').onclick = () => { if (locking) { if (set.touch === 'pad') button(0, 0); noDrag(); } set.touch = set.touch === 'pad' ? 'direct' : 'pad'; keepSet(); draw(); };
 $('speed').oninput = e => { set.speed = +e.target.value; keepSet(); };
+$('tpsw').onclick = () => { set.tpad = !set.tpad; keepSet(); }; $('turn').onclick = () => { set.land = !matchMedia('(orientation:landscape)').matches; keepSet(); turnPhone(); }; $('game2').onclick = () => $('game').click();
+function turnPhone() { try { window.Native?.land(!!set.land && !$('room').hidden); } catch {} }
 $('winkey').onclick = () => { tapKey(91); sheet(false); };
 /* each gesture is drawn: a filled dot is a finger, a ring is a tap, a line is where it travels */
 const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="currentColor"/>`, ring = (x, y, r = 16) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="currentColor" stroke-width="2.6"/>`;
@@ -313,7 +324,7 @@ function guide() {
   typer.blur();
   const l = desktop ? [['', 'تبعت ملف', 'اسحبه وارميه على الشاشة'], ['', 'نسخ ولصق', 'انسخ من هنا والصق هناك، والعكس'], ['', 'ألعاب', 'الماوس بيتمسك جوه اللعبة، وEsc بيسيبه']]
     : set.touch === 'pad' ? [['move', 'حرّك السهم', 'صباع واحد في أي مكان'], ['tap', 'كليك', 'لمسة'], ['twice', 'دبل كليك', 'لمستين ورا بعض'], ['two', 'كليك يمين', 'لمسة بصباعين'], ['hold', 'سحب وتحديد', 'لمسة وبعدها سحب'], ['scroll', 'تمرير', 'صباعين فوق أو تحت'], ['zoom', 'تكبير', 'ابعد صباعينك']]
-    : [['tap', 'كليك', 'لمسة في نفس المكان'], ['twice', 'دبل كليك', 'لمستين ورا بعض'], ['press', 'كليك يمين', 'ضغطة طويلة'], ['hold', 'سحب وتحديد', 'ضغطة طويلة وسحب'], ['swipe', 'تمرير', 'صباع واحد'], ['zoom', 'تكبير', 'ابعد صباعينك']];
+    : [['tap', 'افتح', 'لمسة على أي حاجة'], ['press', 'كليك يمين', 'ضغطة طويلة'], ['hold', 'سحب وتحديد', 'ضغطة طويلة وسحب'], ['swipe', 'تمرير', 'صباع واحد'], ['zoom', 'تكبير', 'ابعد صباعينك']];
   $('gtitle').textContent = desktop ? 'قبل ما تبدأ' : 'صوابعك هي الماوس'; $('glist').textContent = ''; $('glist').classList.toggle('text', desktop); $('glist').style.setProperty('--n', l.length);
   for (const [g, a, b] of l) { const li = document.createElement('li'), t = document.createElement('strong'); if (g) li.innerHTML = `<svg viewBox="0 0 76 58" aria-hidden="true">${G[g]}</svg>`; t.textContent = a; li.append(t, b); $('glist').append(li); }
   $('guide').hidden = false;
@@ -437,7 +448,7 @@ addEventListener('blur', () => { if (desktop) { down.clear(); send({ t: 'up' });
 $('full').onclick = async () => { if (document.fullscreenElement) return document.exitFullscreen(); try { await document.documentElement.requestFullscreen(); await navigator.keyboard.lock(); } catch {} stage.focus(); };
 
 $('qual').onclick = e => { const v = e.target.dataset.v; if (!v) return; set.q = v; keepSet(); send({ t: 'q', v }); };
-$('snd').onclick = () => { video.muted = !video.muted; paint(); };
+$('snd').onclick = () => { $('sound').muted = !$('sound').muted; paint(); };
 $('mon').onclick = () => send({ t: 'mon' }); $('out').onclick = () => leave();
 if (window.Desk?.account) { const a = Desk.account(); if (a) localStorage.acct = JSON.stringify(a); else { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); } if (a) $('logout').style.display = 'none'; }
 paint(); set.helper ? helper(true) : home();

@@ -17,6 +17,11 @@ jobs:
         timeout-minutes: 5
       - run: npm run dist
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+      - name: Packaged app can read the screen
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath "dist/win-unpacked/Remote ElBeit.exe" -ArgumentList "--readtest=$PWD\read.txt"
+          Get-Content read.txt; if (-not ((Get-Content read.txt) -match '^OK')) { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: windows/dist/RemoteElBeit-Setup.exe, if-no-files-found: error }
   meet:

@@ -8,6 +8,7 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -127,6 +128,10 @@ public class MainActivity extends Activity {
         }
       } catch (SocketException | RuntimeException ignored) { }
       return "";
+    }
+
+    @JavascriptInterface public void land(boolean on) {
+      runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_FULL_USER));
     }
 
     @JavascriptInterface public void dim(boolean on) {
