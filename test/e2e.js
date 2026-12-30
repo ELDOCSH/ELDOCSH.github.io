@@ -9,7 +9,7 @@ const until=async(f,ms=15000)=>{const e=Date.now()+ms;for(;;){try{const v=await 
   r.setHeader('content-type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.woff2':'font/woff2'})[path.extname(p)]||'image/png');r.end(fs.readFileSync(p))});
  new WebSocketServer({server:srv,handleProtocols:()=>'mqtt'}).on('connection',w=>br.handle(createWebSocketStream(w)));
  await new Promise(r=>srv.listen(8099,r));
- const Module=require('module'),ol=Module._load;let board='';const T0=fs.mkdtempSync(require('os').tmpdir()+'/rb');Module._load=(r,...a)=>r==='electron'?{app:{getPath:()=>T0},clipboard:{readText:()=>board,writeText:s=>{board=s},has:()=>false,readBuffer:()=>Buffer.alloc(0)}}:ol(r,...a);
+ const Module=require('module'),ol=Module._load;let board='';const T0=fs.mkdtempSync(require('os').tmpdir()+'/rb');Module._load=(r,...a)=>r==='electron'?{app:{getPath:()=>T0},clipboard:{readText:async()=>board,writeText:async s=>{board=s},has:async()=>false}}:ol(r,...a);
  const X=require('../windows/extras');const big=require('crypto').randomBytes(3_000_000);fs.writeFileSync(T0+'/src.bin',big);let power=[];
  const init="window.RB_BROKERS=['ws://localhost:8099/mqtt'];window.RB_STUN=[];";
  // real input encoder with a recording SendInput
@@ -62,7 +62,7 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  const s=await p.locator('#surface').boundingBox();msgs.length=0;await T('touchStart',[[s.x+80,s.y+80]]);for(let i=1;i<8;i++)await T('touchMove',[[s.x+80+i*9,s.y+80]]);await T('touchEnd',[]);await wait(200);ok(msgs.some(m=>m.t==='m')&&!msgs.some(m=>m.t==='b'),'trackpad surface moves');
  msgs.length=0;const l=await p.locator('#lb').boundingBox();await T('touchStart',[[l.x+40,l.y+30]]);await wait(100);await T('touchEnd',[]);await wait(100);ok(msgs.filter(m=>m.t==='b').map(m=>m.b+':'+m.d).join()==='0:1,0:0','trackpad left button');
  const w=await p.locator('#strip').boundingBox();msgs.length=0;await T('touchStart',[[w.x+20,w.y+20]]);await T('touchMove',[[w.x+20,w.y+90]]);await T('touchEnd',[]);await wait(100);ok(msgs.some(m=>m.t==='w'),'scroll strip');await wait(700);
- await p.evaluate(()=>{window.EV=[];for(const t of ['pointerdown','pointerup','pointercancel','click'])addEventListener(t,e=>EV.push(t+':'+(e.target.id||e.target.tagName)+':'+Math.round(e.timeStamp)),true)});await p.tap('#menu');await wait(300);console.log('EV',await p.evaluate(()=>EV.join()+' '+$('sheet').hidden));if(await p.evaluate(()=>$('sheet').hidden))await p.tap('#menu');await wait(300);console.log('EV2',await p.evaluate(()=>EV.join()));await p.screenshot({path:S+'/u-portrait.png'});await p.evaluate(()=>sheet(false));await p.evaluate(()=>guide());await wait(200);await p.screenshot({path:S+'/u-guidep.png'});await p.tap('#gok');await p.setViewportSize(L);await wait(400)}
+ await p.tap('#menu');await wait(300);if(await p.evaluate(()=>$('sheet').hidden)){await p.tap('#menu');await wait(300)}await p.screenshot({path:S+'/u-portrait.png'});await p.evaluate(()=>sheet(false));await p.evaluate(()=>guide());await wait(200);await p.screenshot({path:S+'/u-guidep.png'});await p.tap('#gok');await p.setViewportSize(L);await wait(400)}
  const ck=(m)=>msgs.filter(x=>x.t===m);
  await p.tap('#menu');await wait(300);await p.screenshot({path:S+'/u-menu.png'});
  ok(await p.evaluate(()=>{const c=$('card');return c.scrollWidth<=c.clientWidth}),'menu fits');await p.evaluate(()=>$('card').scrollTo(0,230));await wait(150);await p.screenshot({path:S+'/u-menu2.png'});

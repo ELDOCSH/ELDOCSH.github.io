@@ -24,19 +24,21 @@ const file = {
   shut(id) { const f = files.get(id); if (f && !f.tmp) { files.delete(id); f.h.close().catch(() => {}); } },
 };
 
-let last = '', poll;
-const hush = f => { try { return clipboard.readBuffer(f).length > 0; } catch { return false; } };
+let last = '', poll = 0;
+// Password managers mark what they copy; leave that on this computer.
+const hush = async () => { for (const f of ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore']) if (await clipboard.has(`electron application/osclipboard;format="${f}"`).catch(() => false)) return true; return false; };
+const text = () => clipboard.readText().catch(() => '');   // another program may be holding it
 const clip = {
-  start(tell) {
-    clearInterval(poll); last = clipboard.readText();
-    poll = setInterval(() => {
-      // Password managers mark what they copy; leave that on this computer.
-      if (hush('ExcludeClipboardContentFromMonitorProcessing') || hush('Clipboard Viewer Ignore')) return;
-      const s = clipboard.readText(); if (s && s !== last && s.length <= 50000) tell(s); last = s;
-    }, 700);
+  async start(tell) {
+    const me = ++poll; last = await text();
+    while (me === poll) {
+      await new Promise(r => setTimeout(r, 700)); const s = await text();
+      if (me !== poll || !s || s === last) continue; last = s;
+      if (s.length <= 50000 && !await hush()) tell(s);
+    }
   },
-  stop() { clearInterval(poll); },
-  set(s) { if (typeof s === 'string' && s.length <= 50000) { last = s; clipboard.writeText(s); last = clipboard.readText(); } },
+  stop() { poll++; },
+  async set(s) { if (typeof s === 'string' && s.length <= 50000) { last = s; await clipboard.writeText(s).catch(() => {}); last = await text(); } },
 };
 
 const POWER = {
