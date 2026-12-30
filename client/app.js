@@ -6,18 +6,21 @@ if (desktop) { for (const i of ['scan', 'kbd', 'drag', 'right', 'touch', 'speedr
 
 /* ---------- home: saved computers and the QR scanner ---------- */
 const pcs = () => { try { return JSON.parse(localStorage.pcs || '[]'); } catch { return []; } };
+const uid = p => p.pc || p.room;     // several computers can share one account
 const keep = l => { localStorage.pcs = JSON.stringify(l); };
-function home(text) {
+function home(text) { look4(); paintHome(text); }
+function paintHome(text) {
+  const mine = acct(); $('login').hidden = !!mine; $('me').hidden = !mine; if (mine) $('me').firstChild.textContent = 'حساب ' + mine.name;
   $('room').hidden = $('cam').hidden = $('helper').hidden = true; $('behelper').hidden = !box || !pcs().some(p => p.macs?.length); $('home').hidden = false; $('msg').textContent = text || '';
   const l = pcs(); $('code').value = ''; $('scan').querySelector('span').textContent = l.length ? 'اربط كمبيوتر تاني' : 'صوّر الكود'; $('pcs').textContent = ''; $('pcs').classList.toggle('many', l.length > 1);
   const make = (cls, text, ic, fn) => { const b = document.createElement('button'), s = document.createElement('span'); b.className = cls; if (ic) b.innerHTML = icon(ic); s.textContent = text; b.append(s); b.onclick = fn; return b; };
-  const screen = (big, act, ic, fn) => { const b = make('set', act, ic, fn), s = document.createElement('strong'); s.textContent = big; b.prepend(s); return b; };
+  const screen = (big, act, ic, fn, note) => { const b = make('set', act, ic, fn), s = document.createElement('strong'); s.textContent = big; if (note) { const e = document.createElement('em'); e.textContent = note; e.className = note === UP ? 'up' : ''; s.append(document.createElement('br'), e); } b.prepend(s); return b; };
   const foot = () => { const f = document.createElement('div'); f.className = 'foot'; return f; };
-  if (!l.length) { const d = document.createElement('div'); d.className = 'pc'; d.append(screen(desktop ? 'اكتب كود الكمبيوتر التاني' : 'افتح ريموت البيت على الكمبيوتر', desktop ? 'اكتبه' : 'وصوّر الكود', 'qr', () => desktop ? $('code').focus() : $('scan').click()), foot()); $('pcs').append(d); }
+  if (!l.length) { const d = document.createElement('div'); d.className = 'pc'; d.append(mine ? screen('بدوّر على كمبيوترك', 'دوّر تاني', 'monitor', () => look4()) : screen('كمبيوترك بحسابك', 'سجل دخول', 'monitor', () => $('uname').focus()), foot()); $('pcs').append(d); }
   for (const p of l) {
     const d = document.createElement('div'); d.className = 'pc';
-    const a = screen(p.name, 'افتحه', 'desk', () => grow(a, () => enter(p)));
-    const b = make('del', 'امسحه', 'trash', () => { if (b.dataset.sure) { keep(pcs().filter(x => x.room !== p.room)); home(); } else { b.dataset.sure = 1; b.lastChild.textContent = 'متأكد؟'; } });
+    const a = screen(p.name, 'افتحه', 'desk', () => grow(a, () => enter(p)), p.pc ? (near.has(p.pc) ? UP : 'مش باين دلوقتي') : '');
+    const b = make('del', 'امسحه', 'trash', () => { if (b.dataset.sure) { keep(pcs().filter(x => uid(x) !== uid(p))); home(); } else { b.dataset.sure = 1; b.lastChild.textContent = 'متأكد؟'; } });
     d.append(a, foot()); if (p.macs?.length && p.wake) d.append(make('wake', 'شغّله لو مقفول', 'power', () => grow(a, () => wake(p)))); d.append(b); $('pcs').append(d);
   }
 }
@@ -27,6 +30,28 @@ function grow(el, go) {
   $('mid').style.viewTransitionName = 'none'; el.style.viewTransitionName = 'pc';
   document.startViewTransition(() => { el.style.viewTransitionName = ''; $('mid').style.viewTransitionName = ''; go(); });
 }
+/* ---------- the account ---------- */
+const UP = 'شغال دلوقتي', near = new Set(); let finder, findT, findN = 0;
+let dev = localStorage.dev; if (!dev) localStorage.dev = dev = rand(9);
+function acct() { try { return JSON.parse(localStorage.acct || 'null'); } catch { return null; } }
+function look4() {        // ask which computers with this account are on
+  clearInterval(findT); finder?.close(); finder = null; near.clear(); const a = acct(); if (!a) return;
+  const me = rand(12), to = `rb1/${a.room}/h`; findN = 0;
+  const ask = () => { if (!finder) return; finder.send(to, 'acct', { t: 'who', sid: me }); if (++findN === 5 && !near.size && !$('home').hidden) $('msg').textContent = finder.online() ? 'مفيش كمبيوتر شغال بالحساب ده. افتح البرنامج على الكمبيوتر، وراجع إن الاسم والباسورد زي بعض بالظبط.' : 'الجهاز ده مش واصل للنت.'; };
+  finder = new Signal(`rb1/${a.room}/c-${me}`, id => id === 'acct' && a.key, (_, m) => {
+    if (m.t !== 'here' || typeof m.pc !== 'string' || m.pc === new URLSearchParams(location.search).get('self') || near.has(m.pc)) return;
+    near.add(m.pc); const l = pcs(), old = l.find(x => uid(x) === m.pc), p = { ...old, pc: m.pc, room: a.room, id: 'acct', key: a.key, name: String(m.name).slice(0, 60) };
+    keep(old ? l.map(x => x === old ? p : x) : [...l, p]); if (!$('home').hidden) paintHome();
+  }, on => { if (on) ask(); });
+  findT = setInterval(ask, 3000);
+}
+function quiet() { clearInterval(findT); finder?.close(); finder = null; }
+$('see').onchange = e => { $('upass').type = e.target.checked ? 'text' : 'password'; };
+$('login').onsubmit = async e => {
+  e.preventDefault(); const n = $('uname').value, p = $('upass').value, bad = weak(n, p), b = $('login').querySelector('button'); if (bad) { $('msg').textContent = bad; return; }
+  b.disabled = true; $('msg').textContent = 'لحظة…'; try { localStorage.acct = JSON.stringify(await account(n, p)); } finally { b.disabled = false; } $('upass').value = ''; document.activeElement?.blur?.(); home();
+};
+$('logout').onclick = () => { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); home(); };
 let eye;
 $('scan').onclick = async () => {
   try { eye = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } }); }
@@ -60,7 +85,7 @@ window.back = () => { if (eye) { shut(); home(); return true; } if (!$('room').h
 let pcinfo, want = false, signal, sid, pc, moves, ctl, live = false, tries = 0, timer, again, n = 0, locked = false, since = 0, failed = false;
 const LOCK = 'الكمبيوتر على شاشة القفل. لازم حد يفتحه من البيت.';
 function say(text, button, fn) { note.textContent = text || ''; note.hidden = !text; if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = fn; note.append(b); } }
-function enter(p) { pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
+function enter(p) { quiet(); pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
 function leave(text) { play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
 function drop() {
   clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; if (!want) { signal?.close(); signal = null; }
@@ -76,7 +101,7 @@ function retry(quick) {
 let stage1 = '';
 function connect() {
   drop(); if (!want) return; const me = sid = rand(12), info = pcinfo, to = `rb1/${info.room}/h`;
-  const hello = () => { if (me !== sid || pc) return; s.send(to, info.id, { t: 'hello', sid: me, name: phoneName(), v: 3 }); step(s.online() ? 'ask' : 'net'); };
+  const hello = () => { if (me !== sid || pc) return; s.send(to, info.id, { t: 'hello', sid: me, name: phoneName(), v: 3, dev, pc: info.pc }); step(s.online() ? 'ask' : 'net'); };
   // The relays stay connected between attempts, so each attempt starts at once.
   const s = signal ||= new Signal([], id => id === pcinfo.id && pcinfo.key, (_, m) => inbox?.(m), on => { if (on) inbox?.({ t: 'up' }); });
   inbox = m => {
@@ -121,10 +146,10 @@ function message(m) {
   if (m.t === 's') { locked = m.locked; $('mon').hidden = m.mons < 2; say(locked ? LOCK : ''); }
   else if (m.t === 'at') { if (!placed || m.f) moveLocal(m.x, m.y); placed = true; }
   else if (m.t === 'clip') clipIn(m.s);
-  else if (m.t === 'info') { pcinfo = { ...pcinfo, macs: m.macs, wake: m.wake }; keep(pcs().map(x => x.room === pcinfo.room ? pcinfo : x)); }
+  else if (m.t === 'info') { pcinfo = { ...pcinfo, macs: m.macs, wake: m.wake }; keep(pcs().map(x => uid(x) === uid(pcinfo) ? pcinfo : x)); }
   else if (m.t === 'nofile') xfer('ما اخترتش ملف');
   else if (m.t === 'pong') $('ping').textContent = Math.round(performance.now() - m.at) + ' ms';
-  else if (m.t === 'paired') { pcinfo = { room: m.room, name: m.name, id: m.id, key: m.key }; keep([pcinfo, ...pcs().filter(x => x.room !== pcinfo.room)]); }
+  else if (m.t === 'paired' && !pcinfo.pc) { pcinfo = { room: m.room, name: m.name, id: m.id, key: m.key }; keep([pcinfo, ...pcs().filter(x => x.room !== pcinfo.room)]); }
   else if (m.t === 'replaced') { drop(); want = false; say('الكمبيوتر اتقفل من هناك أو اتفتح من موبايل تاني.', 'افتحه هنا', () => enter(pcinfo)); }
 }
 let placed = false;
@@ -361,7 +386,7 @@ function take(c) {
 }
 
 /* ---------- switching the computer on ---------- */
-const box = window.Native || window.Desk, wid = p => 'w-' + p.room; let waker, wakeT;
+const box = window.Native || window.Desk, wid = p => 'w-' + uid(p); let waker, wakeT;
 function relay(list, onmsg, onstate) { return new Signal(list.map(p => `rb1/${p.room}/w`), id => list.find(p => wid(p) === id)?.wake, (id, m) => onmsg(list.find(p => wid(p) === id), m), onstate); }
 const tellW = (s, p, m) => s.send(`rb1/${p.room}/w`, wid(p), { ...m, at: Date.now() });
 function wake(p) {
@@ -414,4 +439,5 @@ $('full').onclick = async () => { if (document.fullscreenElement) return documen
 $('qual').onclick = e => { const v = e.target.dataset.v; if (!v) return; set.q = v; keepSet(); send({ t: 'q', v }); };
 $('snd').onclick = () => { video.muted = !video.muted; paint(); };
 $('mon').onclick = () => send({ t: 'mon' }); $('out').onclick = () => leave();
+if (window.Desk?.account) { const a = Desk.account(); if (a) localStorage.acct = JSON.stringify(a); else { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); } if (a) $('logout').style.display = 'none'; }
 paint(); set.helper ? helper(true) : home();

@@ -3,8 +3,8 @@ const $ = id => document.getElementById(id);
 let cfg, signal, pair, typed, active = null, stream = null, idle, capturing = null, locked = false, monitor = 0, mons = 1;
 const peers = new Map();
 const topic = who => `rb1/${cfg.room}/${who}`;
-const keyOf = id => { const d = cfg.devices.find(d => d.id === id); if (d) return d.key; if (pair?.id === id) return pair.key; if (id === 'pcode') return typed?.key; };
-const topics = () => [topic('h'), `rb1/${typed.room}/h`];
+const keyOf = id => { const d = cfg.devices.find(d => d.id === id); if (d) return d.key; if (pair?.id === id) return pair.key; if (id === 'pcode') return typed?.key; if (id === 'acct') return cfg.acct?.key; };
+const topics = () => [topic('h'), `rb1/${typed.room}/h`, ...(cfg.acct ? [`rb1/${cfg.acct.room}/h`] : [])];
 
 async function boot() {
   cfg = await rb.load();
@@ -12,8 +12,9 @@ async function boot() {
   await newPair();
   signal = new Signal(topics(), keyOf, hello, () => status());
   $('auto').checked = await rb.autostart(); $('turnid').value = cfg.turn?.id || '';
-  devices();
+  devices(); me();
 }
+function me() { $('login').hidden = !!cfg.acct; $('me').hidden = !cfg.acct; if (cfg.acct) $('mename').textContent = cfg.acct.name; }
 let statusT;
 function status(text) {     // a passing event for a few seconds, then back to whether we can be reached
   clearTimeout(statusT); if (text) { rb.log(text); statusT = setTimeout(status, 12000); }
@@ -71,11 +72,13 @@ async function hint(p) {
 async function hello(id, m, at) {
   if (typeof m.sid !== 'string' || !/^[\w-]{8,40}$/.test(m.sid)) return;
   let p = peers.get(m.sid); const to = at.replace(/h$/, 'c-' + m.sid);
+  if (m.t === 'who') { if (id === 'acct') signal.send(to, id, { t: 'here', sid: m.sid, pc: cfg.room, name: cfg.name }); return; }
+  if (m.t === 'hello' && m.pc && m.pc !== cfg.room) return;
   if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => end(p)); return; }
   if (m.t !== 'hello') return;
   if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
-  for (const o of peers.values()) if (o !== active && o.id === id) end(o);
-  p = { sid: m.sid, id, name: String(m.name || 'موبايل').slice(0, 40), key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
+  for (const o of peers.values()) if (o !== active && o.id === id && o.dev === m.dev) end(o);
+  p = { sid: m.sid, id, dev: String(m.dev || id).slice(0, 40), name: String(m.name || 'موبايل').slice(0, 40), key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
   clearTimeout(idle); p.timer = setTimeout(() => end(p), 25000);
   status('موبايل بينادي: ' + p.name + '…');
   try {
@@ -96,13 +99,14 @@ async function hello(id, m, at) {
 }
 async function opened(p) {
   clearTimeout(p.timer); const old = active; active = p;
-  if (old && old !== p) { if (old.id !== p.id) tell(old, { t: 'replaced' }); setTimeout(() => end(old), 200); }
+  if (old && old !== p) { if (old.dev !== p.dev) tell(old, { t: 'replaced' }); setTimeout(() => end(old), 200); }
   rb.input({ t: 'up' });
   if (p.id[0] === 'p') {        // first scan: give this phone its own key and retire the code
     if (keyOf(p.id) !== p.key) return end(p);
     const d = { id: 'd' + rand(9), key: rand(32), name: p.name };
     cfg.devices.push(d); await save(); tell(p, { t: 'paired', id: d.id, key: d.key, room: cfg.room, name: cfg.name }); p.id = d.id; await newPair(); rb.paired().then(v => { $('auto').checked = v; });
   }
+  if (p.id === 'acct') rb.paired().then(v => { $('auto').checked = v; });
   if (!cfg.wake) { cfg.wake = rand(32); await save(); }
   tell(p, { t: 'info', macs: await rb.macs(), wake: cfg.wake });
   hint(p); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
@@ -166,6 +170,12 @@ rb.onlock(l => { locked = l; if (active) tell(active, { t: 's', locked, mons });
 rb.onclip(s => { if (active?.clip) tell(active, { t: 'clip', s }); });
 rb.onwake(() => signal?.kick());
 addEventListener('online', () => signal?.kick());
+$('see').onchange = e => { $('upass').type = e.target.checked ? 'text' : 'password'; };
+$('login').onsubmit = async e => {
+  e.preventDefault(); const n = $('uname').value, w = $('upass').value, bad = weak(n, w), b = $('login').querySelector('button'); if (bad) { $('amsg').textContent = bad; return; }
+  b.disabled = true; $('amsg').textContent = 'لحظة…'; try { cfg.acct = await account(n, w); await save(); signal.relisten(topics()); } finally { b.disabled = false; } $('upass').value = $('amsg').textContent = ''; me();
+};
+$('logout').onclick = async () => { cfg.acct = null; for (const p of [...peers.values()]) if (p.id === 'acct') { tell(p, { t: 'replaced' }); setTimeout(() => end(p), 200); } await save(); signal.relisten(topics()); me(); };
 $('stop').onclick = () => { if (active) { tell(active, { t: 'replaced' }); const a = active; setTimeout(() => end(a), 200); } };
 $('auto').onchange = async e => { e.target.disabled = true; e.target.checked = await rb.autostart(e.target.checked); e.target.disabled = false; };
 $('turn').onsubmit = async e => {

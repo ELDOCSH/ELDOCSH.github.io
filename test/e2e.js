@@ -36,7 +36,7 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  const b2=await chromium.launch({args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture='+S+'/cam.mjpeg']});
  const ph={...devices['Pixel 7 landscape']};delete ph.defaultBrowserType;const c2=await b2.newContext(ph);await c2.grantPermissions(['camera'],{origin:'http://localhost:8099'});const p=await c2.newPage();p.on('pageerror',e=>console.log('PHONEERR',e.message));p.on('console',m=>m.type()==='error'&&console.log('phone:',m.text()));
  await p.addInitScript(init);await p.goto('http://localhost:8099/c/index.html');
- const t0=Date.now();const first=code;await p.tap('#scan');
+ const t0=Date.now();const first=code;await p.tap('#bycode summary');await p.tap('#scan');
  ok(await until(()=>p.evaluate(()=>live&&video.videoWidth>0)),'scan QR -> live picture in '+(Date.now()-t0)+' ms');
  ok(await until(()=>p.evaluate(()=>!$('guide').hidden)),'guide on first open');await wait(600);await p.screenshot({path:S+'/u-guide.png'});await p.tap('#gok');
  ok(await until(()=>p.evaluate(()=>pcs().length===1&&pcs()[0].id[0]==='d')),'phone got its own key');ok(code!==first,'QR retired after use');
@@ -112,7 +112,7 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  // laptop: types the short code, real mouse and keyboard
  const shortc=await host.evaluate(()=>document.getElementById('code').textContent);
  const cl=await b2.newContext({viewport:{width:1180,height:760}});const L=await cl.newPage();L.on('pageerror',e=>console.log('LAPERR',e.message));await L.addInitScript(init);await L.goto('http://localhost:8099/c/index.html?name=LAPTOP');await L.screenshot({path:S+'/laphome.png'});await L.evaluate(()=>{set.seen=true});
- await L.fill('#code',shortc.toLowerCase().replace(/-/g,' '));await L.click('#typed button');ok(await until(()=>L.evaluate(()=>live&&video.videoWidth>0&&pcs().length===1)),'laptop: short code -> live');
+ await L.click('#bycode summary');await L.fill('#code',shortc.toLowerCase().replace(/-/g,' '));await L.click('#typed button');ok(await until(()=>L.evaluate(()=>live&&video.videoWidth>0&&pcs().length===1)),'laptop: short code -> live');
  ok(await until(()=>p.evaluate(()=>note.textContent.includes('موبايل تاني'))),'phone told it was replaced');
  await wait(500);const bx=await L.evaluate(()=>{const r=video.getBoundingClientRect();return[r.left,r.top,r.width,r.height]});msgs.length=0;
  await L.mouse.move(bx[0]+bx[2]*.3,bx[1]+bx[3]*.6);await L.mouse.down();await L.mouse.move(bx[0]+bx[2]*.4,bx[1]+bx[3]*.6);await wait(100);await L.mouse.up();await wait(300);
@@ -126,6 +126,15 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  for(const [k,f] of Object.entries({_load:()=>({...c2f,name:'PC2'}),_save:c=>{c2f=c},_qr:t=>{global.code2=t;return ''},_input(){},_conn(){},_f(){},_clip(){},_power(){}}))await h2.exposeFunction(k,f);
  const src=HOSTINIT;await h2.addInitScript('window.NOSTR_ONLY=1;window.SLOW=7000;'+src+';window.RB_BROKERS=[]');await z.addInitScript('window.NOSTR_ONLY=1;'+init+';window.RB_BROKERS=[]');await h2.goto('http://localhost:8099/w/host.html');await z.goto('http://localhost:8099/c/index.html');await until(()=>h2.evaluate(()=>signal.online()));
  const n0=Date.now();await z.evaluate(c=>scanned(c),code2);ok(await until(()=>z.evaluate(()=>live),6000),'web-port relay: linked before the picture exists, '+(Date.now()-n0)+' ms');ok(await until(()=>z.evaluate(()=>video.videoWidth>0)),'slow picture still arrives '+(Date.now()-n0)+' ms');await u.close();await h2.close()}
+ // account: same name and password on both sides
+ await host.fill('#uname','Ahmed');await host.fill('#upass','1234567890');await host.click('#login button');ok((await host.textContent('#amsg')).includes('سهل'),'weak password refused');
+ await host.fill('#upass','ship lemon 77');await host.screenshot({path:S+'/hostlogin.png'});await host.click('#login button');ok(await until(()=>host.evaluate(()=>!!cfg.acct&&!document.getElementById('me').hidden)),'PC signed in');await host.screenshot({path:S+'/host.png'});ok(!JSON.stringify(cfg).includes('lemon'),'password is not stored');
+ {const u=await b2.newContext(ph),z=await u.newPage();z.on('pageerror',e=>console.log('ACCERR',e.message));await z.addInitScript(init);await z.goto('http://localhost:8099/c/index.html');await z.setViewportSize({width:412,height:839});await z.screenshot({path:S+'/acc0.png'});
+ await z.fill('#uname',' ahmed ');await z.fill('#upass','ship lemon 78');await z.tap('#login button');await wait(5000);ok(await z.evaluate(()=>!pcs().length),'wrong password finds nothing');await z.tap('#logout');
+ await z.fill('#uname',' ahmed ');await z.fill('#upass','ship lemon 77');await z.tap('#login button');ok(await until(()=>z.evaluate(()=>near.size===1)),'phone finds the PC by account');await wait(200);await z.screenshot({path:S+'/acc1.png'});
+ await z.tap('.pc .set');ok(await until(()=>z.evaluate(()=>live&&video.videoWidth>0)),'opens with the account');await wait(500);
+ const q=await b2.newContext({viewport:{width:1180,height:760}}),y=await q.newPage();await y.addInitScript(init);await y.goto('http://localhost:8099/c/index.html');await y.fill('#uname','AHMED');await y.fill('#upass','ship lemon 77');await y.click('#login button');await until(()=>y.evaluate(()=>near.size===1));await y.screenshot({path:S+'/laphome.png'});await y.click('.set');ok(await until(()=>y.evaluate(()=>live)),'laptop opens with the same account');ok(await until(()=>z.evaluate(()=>note.textContent.includes('موبايل تاني')&&!live)),'phone steps aside, no fighting');await wait(3500);ok(await y.evaluate(()=>live),'laptop stays connected');
+ await host.click('#logout');ok(await until(()=>y.evaluate(()=>!live)),'sign-out on the PC cuts everyone');await u.close();await q.close()}
  // strangers
  const q=await c2.browser().newContext();const x=await q.newPage();await x.addInitScript(init);await x.goto('http://localhost:8099/c/index.html');await x.evaluate(c=>scanned(c),first);await wait(5000);ok(!await x.evaluate(()=>live),'old QR photo is useless');
  await x.evaluate(c=>{leave();const a=c.split('.');a[3]=rand(32);scanned(a.join('.'))},code);await wait(4000);ok(!await x.evaluate(()=>live),'wrong key refused');

@@ -7,8 +7,11 @@
   <div id="pcs"></div>
   <div id="link">
     <p id="msg" role="status"></p>
+    <form id="login"><label>الحساب<input id="uname" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="60" required></label><label>الباسورد<input id="upass" type="password" autocomplete="current-password" maxlength="200" required></label><label class="see"><input type="checkbox" id="see">اظهر الباسورد</label><button>ادخل</button></form>
+    <div id="me" hidden><span></span><button id="logout">تسجيل خروج</button></div>
+    <details id="bycode"><summary>اربط بالكود بدل الحساب</summary>
     <button id="scan" data-i="qr"><span>صوّر الكود</span></button>
-    <form id="typed"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="أو اكتب الكود" aria-label="الكود"><button>اربط</button></form>
+    <form id="typed"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="أو اكتب الكود" aria-label="الكود"><button>اربط</button></form></details>
     <button id="behelper" hidden>خلّي الجهاز ده يشغّل الكمبيوتر وهو مقفول</button>
   </div>
 </main>

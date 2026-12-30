@@ -33,7 +33,10 @@ ok("wake" not in sh("logcat", "-d", "-s", "RemoteElBeit"), "wake packet sent")
 ok(js("new Promise(r=>{const s=new Signal('rb1/test/'+rand(9),()=>null,()=>{},on=>{if(on){s.close();r(true)}});setTimeout(()=>r(false),25000)})"), "relay reachable from the app")
 ip = js("Native.ip()"); print("ip", ip); ok(ip.count(".") == 3, "knows its own address")
 ok(js("realIp('a=candidate:1 1 udp 2113 ab-c.local 5000 typ host')").split()[4] == ip, "real address replaces the hidden one")
-js("(async()=>{enter({...await fromCode('" + os.environ["RB_MEET"] + "'),name:'PC'})})()"); t = time.time(); seen = ""
+js("$('uname').value='Tester';$('upass').value='meet-" + os.environ["RB_MEET"] + "';$('login').requestSubmit()")
+t = time.time()
+while time.time() - t < 500 and not js("pcs().some(p=>near.has(p.pc))"): time.sleep(1)
+print("MEET found", js("pcs().map(p=>p.name).join()"), int(time.time() - t), "s", js("finder?finder.count():0"), "relays"); shot("phone-found"); js("document.querySelector('.set').click()"); t = time.time(); seen = ""
 while time.time() - t < 420 and not js("live&&video.videoWidth>0"):
     s = js("note.textContent+' | relays '+(signal?signal.count():0)+' | '+(pc?pc.connectionState:'-')")
     if s != seen: print("link", int(time.time() - t), s); seen = s

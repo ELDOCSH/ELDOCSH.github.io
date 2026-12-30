@@ -76,6 +76,7 @@ function handlers() {
   h('nolock', async () => !!(WIN && await ps(x.NOLOCK)));
   const on = (n, f) => ipcMain.on(n, (e, v) => { if (e.sender === win.webContents) f(v); });
   on('clip', x.clip.set); on('f-shut', x.file.shut); on('power', v => { if (!TEST) x.power(v); });
+  ipcMain.on('account', e => { e.returnValue = viewer && !viewer.isDestroyed() && e.sender === viewer.webContents ? load().acct || null : null; });
   ipcMain.on('wol', (e, v) => { if (viewer && !viewer.isDestroyed() && e.sender === viewer.webContents) x.wol(v); });
   ipcMain.on('viewer', e => { if (e.sender === win.webContents) openViewer(); });
   ipcMain.on('input', (e, m) => { if (e.sender === win.webContents && m) input(m); });
@@ -91,7 +92,7 @@ function openViewer(show = true) {
   if (viewer && !viewer.isDestroyed()) { viewer.show(); viewer.focus(); return viewer; }
   viewer = new BrowserWindow({ width: 1180, height: 760, show, icon: path.join(__dirname, 'icon.png'), backgroundColor: '#ffb531', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload-viewer.js'), partition: 'persist:viewer', sandbox: true, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   viewer.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); viewer.webContents.on('will-navigate', e => e.preventDefault());
-  viewer.loadFile(path.join(__dirname, 'client/index.html'), { query: { name: os.hostname() } });
+  viewer.loadFile(path.join(__dirname, 'client/index.html'), { query: { name: os.hostname(), self: load().room || '' } });
   return viewer;
 }
 app.whenReady().then(async () => {

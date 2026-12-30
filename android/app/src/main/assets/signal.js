@@ -95,6 +95,21 @@ async function fromCode(code) {
   return { room: b64(b.slice(0, 16)), id: 'pcode', key: b64(b.slice(16)) };
 }
 
+/* The account. There is no server and nothing is registered anywhere: the same name and password give the
+   same secret on every device, and only devices holding it can find or read each other. */
+const plain = s => s.normalize('NFKC').trim();
+async function account(name, password) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const b = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('remote-elbeit-account-1|' + plain(name).toLowerCase()), iterations: 1500000 }, k, 384));
+  return { name: plain(name), room: b64(b.slice(0, 16)), key: b64(b.slice(16)) };
+}
+function weak(name, p) {
+  if (plain(name).length < 3) return 'الاسم ٣ حروف على الأقل.';
+  if (p.length < 10) return 'الباسورد ١٠ حروف على الأقل.';
+  if (/^\d+$/.test(p) || new Set(p).size < 6 || p.toLowerCase().includes(plain(name).toLowerCase()) || /^(password|qwerty|123456|abc123)/i.test(p)) return 'الباسورد ده سهل. حط فيه كلمتين وأرقام، ومن غير اسمك.';
+  return '';
+}
+
 /* Wait for our public address, but not for slow or unreachable STUN/TURN servers. */
 const gathered = (pc, ms) => new Promise(ok => {
   if (pc.iceGatheringState === 'complete') return ok();
