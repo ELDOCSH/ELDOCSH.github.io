@@ -36,6 +36,7 @@ function create(rect, os = win32()) {
   return m => {
     try {
       if (m.t === 'm') move(m);
+      else if (m.t === 'r') os.send([mouse(1, Math.trunc(num(m.dx, -4000, 4000)), Math.trunc(num(m.dy, -4000, 4000)))]);
       else if (m.t === 'b') { if ('x' in m) move(m); if ([0, 1, 2].includes(m.b)) button(m.b, !!m.d); }
       else if (m.t === 'w') { const dx = Math.trunc(num(m.dx, -2400, 2400)), dy = Math.trunc(num(m.dy, -2400, 2400)); if (dy) os.send([mouse(0x800, 0, 0, -dy)]); if (dx) os.send([mouse(0x1000, 0, 0, dx)]); }
       else if (m.t === 'k') { if (Number.isInteger(m.c) && m.c > 0 && m.c < 255) key(m.c, !!m.d); }

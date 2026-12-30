@@ -1,6 +1,7 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, session, desktopCapturer, powerSaveBlocker, powerMonitor, safeStorage, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path'), os = require('os'), { execFile } = require('child_process');
+const x = require('./extras');
 const WIN = process.platform === 'win32', TEST = process.argv.includes('--selftest'), TASK = 'RemoteElBeit';
 let win, viewer, tray, quitting = false, index = 0, sound = true, target = null, input = () => {}, blocker = null;
 app.setAppUserModelId('com.eldocsh.remotebeit');
@@ -62,18 +63,29 @@ function handlers() {
     if (!app.isPackaged || fs.existsSync(f)) return autostart();
     fs.writeFileSync(f, ''); return autostart(true);
   });
+  h('macs', x.macs); h('f-open', x.file.open); h('f-write', x.file.write); h('f-end', x.file.end); h('f-read', x.file.read);
+  h('f-pick', () => x.file.pick(TEST ? [process.env.RB_TESTFILE] : null));
+  h('wakesetup', async () => {
+    const r = WIN && await ps(x.WAKE); if (!r) return 'الويندوز رفض التغيير.'; const [n, wired] = r.split(' ');
+    return n === '0' ? 'كارت النت مش بيدعم التشغيل من بعيد، أو محتاج تعريفه الأصلي.' : wired === 'True' ? 'الويندوز جاهز. فاضل إعداد BIOS.' : 'اتجهز، بس الكمبيوتر على واي فاي. غالباً مش هيشتغل غير بكابل.';
+  });
+  h('nolock', async () => !!(WIN && await ps(x.NOLOCK)));
+  const on = (n, f) => ipcMain.on(n, (e, v) => { if (e.sender === win.webContents) f(v); });
+  on('clip', x.clip.set); on('f-shut', x.file.shut); on('power', v => { if (!TEST) x.power(v); });
+  ipcMain.on('wol', (e, v) => { if (viewer && !viewer.isDestroyed() && e.sender === viewer.webContents) x.wol(v); });
   ipcMain.on('viewer', e => { if (e.sender === win.webContents) openViewer(); });
   ipcMain.on('input', (e, m) => { if (e.sender === win.webContents && m) input(m); });
   ipcMain.on('connected', (e, name) => {
     if (e.sender !== win.webContents) return;
     if (blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
+    name ? x.clip.start(s => win.webContents.send('clip', s)) : x.clip.stop();
     if (name) { blocker = powerSaveBlocker.start('prevent-display-sleep'); if (!TEST) new Notification({ title: 'ريموت البيت', body: name + ' فتح الكمبيوتر دلوقتي' }).show(); }
     tray?.setToolTip(name ? 'ريموت البيت: ' + name + ' متوصل' : 'ريموت البيت');
   });
 }
 function openViewer(show = true) {
   if (viewer && !viewer.isDestroyed()) { viewer.show(); viewer.focus(); return viewer; }
-  viewer = new BrowserWindow({ width: 1180, height: 760, show, icon: path.join(__dirname, 'icon.png'), backgroundColor: '#10191c', title: 'ريموت البيت', webPreferences: { partition: 'persist:viewer', sandbox: true, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
+  viewer = new BrowserWindow({ width: 1180, height: 760, show, icon: path.join(__dirname, 'icon.png'), backgroundColor: '#10191c', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload-viewer.js'), partition: 'persist:viewer', sandbox: true, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   viewer.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); viewer.webContents.on('will-navigate', e => e.preventDefault());
   viewer.loadFile(path.join(__dirname, 'client/index.html'), { query: { name: os.hostname() } });
   return viewer;

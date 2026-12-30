@@ -9,6 +9,8 @@ const until=async(f,ms=15000)=>{const e=Date.now()+ms;for(;;){try{const v=await 
   r.setHeader('content-type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'image/png');r.end(fs.readFileSync(p))});
  new WebSocketServer({server:srv,handleProtocols:()=>'mqtt'}).on('connection',w=>br.handle(createWebSocketStream(w)));
  await new Promise(r=>srv.listen(8099,r));
+ const Module=require('module'),ol=Module._load;let board='';const T0=fs.mkdtempSync(require('os').tmpdir()+'/rb');Module._load=(r,...a)=>r==='electron'?{app:{getPath:()=>T0},clipboard:{readText:()=>board,writeText:s=>{board=s},has:()=>false}}:ol(r,...a);
+ const X=require('../windows/extras');const big=require('crypto').randomBytes(3_000_000);fs.writeFileSync(T0+'/src.bin',big);let power=[];
  const init="window.RB_BROKERS=['ws://localhost:8099/mqtt'];window.RB_STUN=[];";
  // real input encoder with a recording SendInput
  const raw=[];const input=require('../windows/input').create(()=>({x:0,y:0,width:1920,height:1080}),{send:l=>raw.push(...l),metric:i=>({76:0,77:0,78:1920,79:1080,23:0})[i],scan:()=>0});
@@ -16,8 +18,12 @@ const until=async(f,ms=15000)=>{const e=Date.now()+ms;for(;;){try{const v=await 
  let cfg={devices:[]};const msgs=[];
  await c1.exposeFunction('_load',()=>({...cfg,name:'PC-AHMED'}));await c1.exposeFunction('_save',c=>{cfg=c});await c1.exposeFunction('_qr',t=>{global.code=t;return require('../windows/node_modules/qrcode').toDataURL(t,{margin:2,width:580})});
  await c1.exposeFunction('_input',m=>{msgs.push(m);input(m)});await c1.exposeFunction('_conn',n=>msgs.push({conn:n}));
- await host.addInitScript(init+`window.rb={load:_load,save:_save,qr:_qr,turn:async()=>[],where:async()=>({x:.1,y:.1}),autostart:async()=>true,input:_input,connected:_conn,paired:async()=>true,viewer(){},onlock:f=>window.setLock=f,onwake(){},
-  grab:async()=>{const c=document.createElement('canvas');c.width=1920;c.height=1080;const g=c.getContext('2d');let i=0;setInterval(()=>{g.fillStyle='#246';g.fillRect(0,0,1920,1080);g.fillStyle='#fff';g.font='60px sans-serif';g.fillText('frame '+i++,100,200)},16);window.grabbed=c.captureStream(60);return 2}};`);
+ await c1.exposeFunction('_f',async(n,a)=>{if(n==='write')return X.file.write({id:a.id,d:Buffer.from(a.d,'base64')});if(n==='read'){const b=await X.file.read(a);return b&&Buffer.from(b).toString('base64')}if(n==='pick')return X.file.pick([T0+'/src.bin']);return X.file[n](a)});
+ await c1.exposeFunction('_clip',s=>X.clip.set(s));await c1.exposeFunction('_power',v=>{power.push(v)});
+ await host.addInitScript(init+`const B=b=>{let s='';b=new Uint8Array(b);for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};window.rb={macs:async()=>['aa:bb:cc:dd:ee:ff'],clip:_clip,power:_power,wakeSetup:async()=>'ok',noLock:async()=>true,onclip:f=>window.pcClip=f,
+  fileOpen:n=>_f('open',n),fileWrite:(id,d)=>_f('write',{id,d:B(d)}),fileEnd:(id,ok)=>_f('end',{id,ok}),filePick:()=>_f('pick'),fileRead:async id=>{const r=await _f('read',id);return r&&Uint8Array.from(atob(r),c=>c.charCodeAt(0)).buffer},fileShut:id=>_f('shut',id),
+  load:_load,save:_save,qr:_qr,turn:async()=>[],where:async()=>({x:.1,y:.1}),autostart:async()=>true,input:_input,connected:_conn,paired:async()=>true,viewer(){},onlock:f=>window.setLock=f,onwake(){},
+  grab:async()=>{const c=document.createElement('canvas');c.width=1920;c.height=1080;const g=c.getContext('2d');let i=0;setInterval(()=>{const w=g.createLinearGradient(0,0,1920,1080);w.addColorStop(0,'#2b5d7d');w.addColorStop(1,'#7fa99b');g.fillStyle=w;g.fillRect(0,0,1920,1080);g.fillStyle='#fff';g.fillRect(420,150,1080,700);g.fillStyle='#e8edf0';g.fillRect(420,150,1080,54);g.fillStyle='#333';g.font='26px sans-serif';g.fillText('Documents',450,186);for(let r=0;r<8;r++){g.fillStyle='#e9b949';g.fillRect(470,240+r*70,40,32);g.fillStyle='#333';g.fillText('Folder '+(r+1),530,266+r*70)}g.fillStyle='#16232bdd';g.fillRect(0,1030,1920,50);g.fillStyle='#fff';g.fillText('Start',30,1064);g.fillText(String(i++),1780,1064)},16);window.grabbed=c.captureStream(60);return 2}};`);
  await host.goto('http://localhost:8099/w/host.html');
  ok(await until(()=>host.evaluate(()=>document.getElementById('net').className==='ok')),'host reaches relay');
  await host.screenshot({path:S+'/host.png'});
@@ -32,8 +38,9 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  await p.addInitScript(init);await p.goto('http://localhost:8099/c/index.html');
  const t0=Date.now();const first=code;await p.tap('#scan');
  ok(await until(()=>p.evaluate(()=>live&&video.videoWidth>0)),'scan QR -> live picture in '+(Date.now()-t0)+' ms');
+ ok(await until(()=>p.evaluate(()=>!$('guide').hidden)),'guide on first open');await wait(600);await p.screenshot({path:S+'/u-guide.png'});await p.tap('#gok');
  ok(await until(()=>p.evaluate(()=>pcs().length===1&&pcs()[0].id[0]==='d')),'phone got its own key');ok(code!==first,'QR retired after use');
- await wait(1500);await p.screenshot({path:S+'/phone.png'});
+ await wait(1500);await p.screenshot({path:S+'/u-main.png'});
  for(const q of ['auto','fast','sharp']){await p.evaluate(v=>send({t:'q',v}),q);await wait(q==='auto'?1:6000);
  const st=await p.evaluate(async()=>{let a,b;const g=async()=>{let r;(await pc.getStats()).forEach(s=>{if(s.type==='inbound-rtp'&&s.kind==='video')r=s});return r};a=await g();await new Promise(r=>setTimeout(r,3000));b=await g();return{fps:(b.framesDecoded-a.framesDecoded)/3,w:video.videoWidth,cpu:'',jb:(b.jitterBufferDelay-a.jitterBufferDelay)/(b.jitterBufferEmittedCount-a.jitterBufferEmittedCount)*1000}});console.log('     ',q,JSON.stringify(st));ok(st.fps>14,'smooth '+q)}
  await p.evaluate(()=>send({t:'q',v:'auto'}));
@@ -50,6 +57,47 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  msgs.length=0;await p.keyboard.press('Backspace');await wait(200);ok(msgs.some(m=>m.t==='k'&&m.c===8),'backspace');
  msgs.length=0;await p.tap('[data-mod="17"]');await p.keyboard.type('c');await wait(300);ok(msgs.filter(m=>m.t==='k').map(m=>m.c+':'+m.d).join()==='17:1,67:1,67:0,17:0','Ctrl+C');
  await host.evaluate(()=>setLock(true));ok(await until(()=>p.evaluate(()=>note.textContent.includes('القفل'))),'lock screen notice');await host.evaluate(()=>setLock(false));
+ // --- 1.1
+ const ck=(m)=>msgs.filter(x=>x.t===m);
+ await p.tap('#menu');await wait(300);await p.screenshot({path:S+'/u-menu.png'});
+ ok(await p.evaluate(()=>{const c=$('card');return c.scrollWidth<=c.clientWidth}),'menu fits');
+ await p.evaluate(()=>{$('speed').value=2;$('speed').dispatchEvent(new Event('input'))});ok(await p.evaluate(()=>set.speed===2&&JSON.parse(localStorage.set).speed===2),'speed saved');
+ const swipe=async()=>{await p.evaluate(()=>moveTo(.2,.5));await T('touchStart',[[300,150]]);for(let i=1;i<10;i++)await T('touchMove',[[300+i*8,150]]);await T('touchEnd',[]);return p.evaluate(()=>cx-.2)};
+ await p.evaluate(()=>sheet(false));const fast=await swipe();await p.evaluate(()=>{set.speed=1});const slow=await swipe();ok(fast/slow>1.8,'speed doubles movement '+(fast/slow).toFixed(2));
+ await wait(700);await p.tap('#menu');await p.tap('#touch');await p.evaluate(()=>sheet(false));
+ const B=await p.evaluate(()=>{const r=video.getBoundingClientRect();return[r.left,r.top,r.width,r.height]});const pt=(x,y)=>[B[0]+B[2]*x,B[1]+B[3]*y];
+ msgs.length=0;await T('touchStart',[pt(.7,.3)]);await T('touchEnd',[]);await wait(300);ok(ck('b').length===2&&Math.abs(ck('b')[0].x-.7)<.01&&Math.abs(ck('b')[0].y-.3)<.01,'direct touch clicks under the finger');
+ msgs.length=0;await wait(500);await T('touchStart',[pt(.4,.4)]);await wait(520);await T('touchEnd',[]);await wait(200);ok(ck('b').map(m=>m.b+':'+m.d).join()==='2:1,2:0','direct: long press = right click');
+ msgs.length=0;await T('touchStart',[pt(.4,.4)]);await wait(520);for(let i=1;i<6;i++)await T('touchMove',[pt(.4+i*.04,.4)]);await T('touchEnd',[]);await wait(200);ok(ck('b').map(m=>m.b+':'+m.d).join()==='0:1,0:0'&&Math.abs(ck('b')[1].x-.6)<.01,'direct: hold and drag');
+ msgs.length=0;await T('touchStart',[pt(.4,.6)]);for(let i=1;i<6;i++)await T('touchMove',[pt(.4,.6-i*.05)]);await T('touchEnd',[]);await wait(200);ok(ck('w').length&&!ck('b').length,'direct: swipe scrolls');
+ msgs.length=0;for(let i=0;i<2;i++){await T('touchStart',[pt(.5+i*.01,.5)]);await T('touchEnd',[]);await wait(60)}await wait(200);ok(new Set(ck('b').map(m=>m.x)).size===1&&ck('b').length===4,'direct: double tap same spot');
+ await p.evaluate(()=>$('touch').onclick());
+ // hide / show bar
+ await p.tap('#hide');ok(await p.evaluate(()=>$('bar').hidden&&!$('fab').hidden),'bar hides');await wait(300);await p.screenshot({path:S+'/u-hidden.png'});await p.tap('#fab');ok(await p.evaluate(()=>!$('bar').hidden&&$('fab').hidden),'bar returns');
+ await p.tap('#kbd');await wait(200);ok(await p.evaluate(()=>!$('keys').hidden),'key row with keyboard');await p.screenshot({path:S+'/u-keys.png'});await p.tap('#kbd');
+ // games
+ await p.tap('#game');await wait(300);await p.screenshot({path:S+'/u-game.png'});msgs.length=0;raw.length=0;
+ const sb=await p.locator('#stick').boundingBox(),sx=sb.x+sb.width/2,sy=sb.y+sb.height/2;await T('touchStart',[[sx,sy]]);await T('touchMove',[[sx,sy-50]]);await wait(100);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:sx,y:sy-50,id:0},{x:430,y:150,id:1}]});for(let i=1;i<6;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:sx,y:sy-50,id:0},{x:430+i*10,y:150,id:1}]});await wait(200);
+ ok(ck('k').some(m=>m.c===87&&m.d===1)&&ck('r').reduce((a,m)=>a+m.dx,0)>80,'game: walk and look together');ok(raw.some(b=>b.readUInt32LE(0)===0&&b.readUInt32LE(20)===1&&b.readInt32LE(8)>0),'game: relative mouse input');
+ await T('touchEnd',[]);await wait(200);ok(ck('k').some(m=>m.c===87&&m.d===0),'game: stick release');
+ msgs.length=0;await p.tap('.big');await wait(200);ok(ck('b').map(m=>m.d).join()==='1,0','game: fire');await p.tap('#nogame');ok(await p.evaluate(()=>$('pad').hidden&&!$('bar').hidden),'game exit');
+ // clipboard
+ await p.evaluate(()=>{window.Native={name:()=>'x',clipGet:()=>window.CB||null,clipSet:s=>{window.CB=s}};CB='من الموبايل';clipChanged()});ok(await until(()=>board==='من الموبايل'),'copy on phone -> PC');
+ await host.evaluate(()=>pcClip('from pc'));ok(await until(()=>p.evaluate(()=>CB==='from pc')),'copy on PC -> phone');await p.evaluate(()=>{$('clip').onclick();CB='secret';clipChanged()});await wait(300);await host.evaluate(()=>pcClip('nope'));await wait(300);ok(board!=='secret'&&await p.evaluate(()=>CB==='secret'),'clipboard off means off');await p.evaluate(()=>{$('clip').onclick();delete window.Native});
+ // files
+ const big2=require('crypto').randomBytes(5_000_000);await p.setInputFiles('#file',[{name:'../صورة: 1.jpg',mimeType:'image/jpeg',buffer:big2},{name:'empty.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)}]);
+ const fT=Date.now();ok(await until(()=>fs.existsSync(T0+'/صورة_ 1.jpg')&&fs.existsSync(T0+'/empty.txt'),30000),'files phone -> PC in '+(Date.now()-fT)+' ms');ok(fs.readFileSync(T0+'/صورة_ 1.jpg').equals(big2),'file identical, name cleaned');
+ const [dl]=await Promise.all([p.waitForEvent('download'),p.evaluate(()=>$('get').onclick())]);ok(fs.readFileSync(await dl.path()).equals(big),'file PC -> device identical');
+ await p.evaluate(()=>{window.Native={parts:[],fileOpen:()=>'1',fileWrite(i,b){this.parts.push(atob(b).length);return true},fileEnd(i,o){window.saved=o;return o}};$('get').onclick()});ok(await until(()=>p.evaluate(()=>window.saved===true&&Native.parts.reduce((a,b)=>a+b)===3000000)),'file PC -> Android bridge');await p.evaluate(()=>{delete window.Native});
+ ok(!fs.readdirSync(T0).some(f=>f.endsWith('.part')),'no leftovers');
+ // power needs two taps
+ await p.tap('#menu');await p.locator('[data-power=lock]').scrollIntoViewIfNeeded();await p.tap('[data-power=lock]');await wait(200);ok(!power.length,'power asks first');await p.screenshot({path:S+'/u-power.png'});await p.tap('[data-power=lock]');await wait(300);ok(power.join()==='lock','power second tap');
+ // wake through a helper
+ ok(await until(()=>p.evaluate(()=>pcs()[0].macs?.length===1&&!!pcs()[0].wake)),'phone knows how to wake the PC');
+ {const st=await p.evaluate(()=>localStorage.pcs);const ch=await b2.newContext(ph);const h=await ch.newPage();h.on('pageerror',e=>console.log('HELPERR',e.message));await h.addInitScript(init+`localStorage.pcs=${JSON.stringify(st)};window.Desk={wake:m=>window.woke=m}`);await h.goto('http://localhost:8099/c/index.html');await h.tap('#behelper');ok(await until(()=>h.evaluate(()=>$('helplog').textContent==='جاهز.')),'helper ready');await h.screenshot({path:S+'/u-helper.png'});
+ await p.evaluate(()=>{leave();document.querySelector('.wake').click()});ok(await until(()=>h.evaluate(()=>window.woke==='["aa:bb:cc:dd:ee:ff"]')),'wake order reaches the helper');ok(await until(()=>p.evaluate(()=>live)),'and the PC opens by itself');await h.close()}
+ ok(X.magic('aa:bb:cc:dd:ee:ff').length===102,'magic packet size');
  // held key, then the line dies
  msgs.length=0;await p.evaluate(()=>{send({t:'k',c:17,d:1})});await wait(200);raw.length=0;const t1=Date.now();await p.evaluate(()=>{window.L=[];const T=performance.now();const o=connect;const a=accept;accept=async(...x)=>{L.push('offer '+(performance.now()-T|0));return a(...x)}});await host.evaluate(()=>end(active));
  ok(raw.some(b=>b.readUInt32LE(0)===1&&b.readUInt16LE(8)===17&&b.readUInt32LE(12)===2)||await until(()=>raw.some(b=>b.readUInt32LE(0)===1&&b.readUInt16LE(8)===17&&b.readUInt32LE(12)===2),1000),'stuck key released on drop');
@@ -58,7 +106,7 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  await p.reload();await p.tap('.pc button');ok(await until(()=>p.evaluate(()=>live&&video.videoWidth>0)),'reopen without a scan');
  // laptop: types the short code, real mouse and keyboard
  const shortc=await host.evaluate(()=>document.getElementById('code').textContent);
- const cl=await b2.newContext({viewport:{width:1180,height:760}});const L=await cl.newPage();L.on('pageerror',e=>console.log('LAPERR',e.message));await L.addInitScript(init);await L.goto('http://localhost:8099/c/index.html?name=LAPTOP');await L.screenshot({path:S+'/laphome.png'});
+ const cl=await b2.newContext({viewport:{width:1180,height:760}});const L=await cl.newPage();L.on('pageerror',e=>console.log('LAPERR',e.message));await L.addInitScript(init);await L.goto('http://localhost:8099/c/index.html?name=LAPTOP');await L.screenshot({path:S+'/laphome.png'});await L.evaluate(()=>{set.seen=true});
  await L.fill('#code',shortc.toLowerCase().replace(/-/g,' '));await L.click('#typed button');ok(await until(()=>L.evaluate(()=>live&&video.videoWidth>0&&pcs().length===1)),'laptop: short code -> live');
  ok(await until(()=>p.evaluate(()=>note.textContent.includes('موبايل تاني'))),'phone told it was replaced');
  await wait(500);const bx=await L.evaluate(()=>{const r=video.getBoundingClientRect();return[r.left,r.top,r.width,r.height]});msgs.length=0;
@@ -66,13 +114,13 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  const bs=msgs.filter(m=>m.t==='b');ok(bs.length===2&&Math.abs(bs[0].x-.3)<.01&&Math.abs(bs[1].x-.4)<.01&&Math.abs(bs[0].y-.6)<.01,'laptop: mouse and drag exact');
  msgs.length=0;await L.mouse.click(bx[0]+99,bx[1]+99,{button:'right'});await L.keyboard.press('Control+KeyA');await L.mouse.wheel(0,100);await wait(300);
  ok(msgs.filter(m=>m.b===2).length===2,'laptop: right click');ok(msgs.filter(m=>m.t==='k').map(m=>m.c+':'+m.d).join()==='162:1,65:1,65:0,162:0','laptop: Ctrl+A');ok(msgs.some(m=>m.t==='w'&&m.dy>0),'laptop: wheel');
- await L.screenshot({path:S+'/lap.png'});ok(shortc!==await host.evaluate(()=>document.getElementById('code').textContent),'short code retired');
+ await L.click('#menu');await wait(300);await L.screenshot({path:S+'/u-lapmenu.png'});await L.click('#menu');await L.screenshot({path:S+'/lap.png'});ok(shortc!==await host.evaluate(()=>document.getElementById('code').textContent),'short code retired');
  await L.evaluate(c=>{leave();localStorage.clear();return typedCode(c)},shortc);await wait(4000);ok(!await L.evaluate(()=>live),'old short code useless');await L.close();
  // strangers
  const q=await c2.browser().newContext();const x=await q.newPage();await x.addInitScript(init);await x.goto('http://localhost:8099/c/index.html');await x.evaluate(c=>scanned(c),first);await wait(5000);ok(!await x.evaluate(()=>live),'old QR photo is useless');
  await x.evaluate(c=>{leave();const a=c.split('.');a[3]=rand(32);scanned(a.join('.'))},code);await wait(4000);ok(!await x.evaluate(()=>live),'wrong key refused');
  await host.evaluate(()=>document.querySelectorAll('#list button').forEach(b=>b.click()));await wait(5000);await p.evaluate(()=>enter(pcs()[0]));await wait(5000);ok(!await p.evaluate(()=>live),'deleted phone locked out');
  ok(wire.length&&!wire.some(w=>/fingerprint|candidate|hello/.test(w)),'relay sees only encrypted data');
- await p.evaluate(()=>leave());await wait(200);await p.setViewportSize({width:412,height:839});await p.screenshot({path:S+'/home.png'});
+ await p.evaluate(()=>leave());await wait(200);await p.setViewportSize({width:412,height:839});await p.screenshot({path:S+'/u-home.png'});await p.evaluate(()=>enter(pcinfo));await p.evaluate(()=>{note.hidden=true;sheet(true)});await wait(200);await p.screenshot({path:S+'/u-portrait.png'});for(const w of [360,412]){await p.setViewportSize({width:w,height:780});ok(await p.evaluate(()=>{const b=$('bar');return b.scrollWidth<=b.clientWidth}),'bar fits at '+w)}
  process.exit();
 })().catch(e=>{console.log('CRASH',e);process.exit(1)});

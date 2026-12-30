@@ -1,0 +1,39 @@
+"""Runs the real Android app on an emulator and drives its page over the WebView debug port."""
+import base64, json, os, re, subprocess, time, urllib.request
+import websocket
+sh = lambda *a: subprocess.run(["adb", *a], capture_output=True, text=True, timeout=90).stdout
+os.makedirs("shots", exist_ok=True)
+def shot(n): open(f"shots/{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+PK = "com.eldocsh.remotebeit"
+print(sh("install", "-r", "android/app/build/outputs/apk/debug/app-debug.apk")); sh("logcat", "-c")
+sh("shell", "am", "start", "-W", "-n", PK + "/.MainActivity"); time.sleep(8)
+pid = sh("shell", "pidof", PK).strip(); assert pid, "app is not running"
+sh("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
+page = json.load(urllib.request.urlopen("http://127.0.0.1:9333/json"))[0]; print("page", page["url"])
+ws = websocket.create_connection(page["webSocketDebuggerUrl"], suppress_origin=True, timeout=60); n = 0
+def js(e):
+    global n; n += 1
+    ws.send(json.dumps({"id": n, "method": "Runtime.evaluate", "params": {"expression": e, "awaitPromise": True, "returnByValue": True, "userGesture": True}}))
+    while True:
+        r = json.loads(ws.recv())
+        if r.get("id") == n:
+            assert "exceptionDetails" not in r["result"], r["result"]["exceptionDetails"]
+            return r["result"]["result"].get("value")
+def ok(c, t): print("ok  " if c else "FAIL", t); assert c, t
+ok(js("typeof RTCPeerConnection==='function'&&isSecureContext&&!!crypto.subtle"), "WebRTC and encryption available")
+ok(js("!!Native&&!desktop"), "phone mode: " + js("Native.name()")); shot("phone-home")
+js("Native.clipSet('hello')"); time.sleep(1); ok(js("Native.clipGet()") is None, "own copy is not echoed")
+data = base64.b64encode(b"x" * 1000).decode()
+ok(js(f"(()=>{{const i=Native.fileOpen('photo.jpg',1000);return !!i&&Native.fileWrite(i,'{data}')&&Native.fileEnd(i,true)}})()"), "file saved")
+ok("photo.jpg" in sh("shell", "ls", "/sdcard/Download"), "file is in Downloads")
+ok(js("(()=>{const i=Native.fileOpen('gone.txt',5);return Native.fileEnd(i,false)===false})()") and "gone" not in sh("shell", "ls", "-a", "/sdcard/Download"), "cancelled file removed")
+js("Native.wake(JSON.stringify(['aa:bb:cc:dd:ee:ff']))"); time.sleep(2)
+ok("wake" not in sh("logcat", "-d", "-s", "RemoteElBeit"), "wake packet sent")
+ok(js("new Promise(r=>{const s=new Signal('rb1/test/'+rand(9),()=>null,()=>{},on=>{if(on){s.close();r(true)}});setTimeout(()=>r(false),25000)})"), "relay reachable from the app")
+js("(()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;c.getContext('2d').fillRect(0,0,1280,720);home=()=>{};$('home').hidden=true;$('room').hidden=false;video.srcObject=c.captureStream(5);live=true;guide()})()")
+time.sleep(2); shot("phone-guide"); js("$('gok').click()"); js("$('kbd').click()"); time.sleep(3); shot("phone-keyboard")
+ok(js("!$('keys').hidden"), "key row shows"); ok("mInputShown=true" in sh("shell", "dumpsys", "input_method"), "phone keyboard opens"); h = js("innerHeight"); print("height with keyboard", h)
+js("live=false;typer.blur()"); time.sleep(1); js("$('file').click()"); time.sleep(4); top = sh("shell", "dumpsys", "activity", "activities"); m = re.search(r"topResumedActivity.*", top); print(m and m.group(0)); ok(m and PK not in m.group(0), "file chooser opens"); shot("phone-files")
+sh("shell", "input", "keyevent", "4"); time.sleep(2)
+js("document.querySelector('#scan').click()"); time.sleep(3); shot("phone-camera-permission"); ok("permissioncontroller" in sh("shell", "dumpsys", "activity", "activities").split("topResumedActivity")[1][:200], "asks for the camera")
+ok("FATAL EXCEPTION" not in sh("logcat", "-d"), "no crash"); print("PHONE PASS")

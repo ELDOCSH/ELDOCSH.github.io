@@ -80,6 +80,7 @@ async function hello(id, m, at) {
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
     const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
     p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
+    pc.ondatachannel = e => receive(p, e.channel);
     p.ctl.onclose = () => end(p); p.ctl.onopen = () => opened(p);
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 2500);
     p.offer = { t: 'offer', sid: p.sid, sdp: pc.localDescription.sdp, ice };
@@ -95,18 +96,58 @@ async function opened(p) {
     const d = { id: 'd' + rand(9), key: rand(32), name: p.name };
     cfg.devices.push(d); await save(); tell(p, { t: 'paired', id: d.id, key: d.key, room: cfg.room, name: cfg.name }); p.id = d.id; await newPair(); rb.paired().then(v => { $('auto').checked = v; });
   }
+  if (!cfg.wake) { cfg.wake = rand(32); await save(); }
+  tell(p, { t: 'info', macs: await rb.macs(), wake: cfg.wake });
   hint(p); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
   rb.connected(p.name); $('who').textContent = p.name + ' متحكم في الكمبيوتر دلوقتي'; $('live').hidden = false; devices();
 }
 const tell = (p, m) => { if (p.ctl?.readyState === 'open') p.ctl.send(JSON.stringify(m)); };
 function message(p, raw) {
-  if (p !== active || raw.length > 20000) return;
+  if (p !== active || raw.length > 320000) return;
   let m; try { m = JSON.parse(raw); } catch { return; }
   if ('n' in m) { if (!(m.n > p.seq)) return void (m.t === 'b' && rb.input({ t: 'b', b: m.b, d: m.d })); p.seq = m.n; }
   if (m.t === 'q' && ['auto', 'fast', 'sharp'].includes(m.v)) { p.q = m.v; hint(p); }
   else if (m.t === 'ping') tell(p, { t: 'pong', at: m.at });
   else if (m.t === 'mon') { monitor = (monitor + 1) % mons; swap(); }
+  else if (m.t === 'where') rb.where().then(w => tell(p, { t: 'at', f: 1, ...w }));
+  else if (m.t === 'clipon') { p.clip = !!m.v; }
+  else if (m.t === 'clip') { if (p.clip && typeof m.s === 'string' && m.s.length <= 50000) rb.clip(m.s); }
+  else if (m.t === 'getfile') offer(p);
+  else if (m.t === 'power') rb.power(m.v);
   else rb.input(m);
+}
+
+/* ---- files: each one travels on its own channel, so clicks are never stuck behind it ---- */
+function receive(p, c) {
+  c.binaryType = 'arraybuffer'; let h; try { h = JSON.parse(c.label.slice(3)); } catch {}
+  if (p !== active || !c.label.startsWith('up:') || typeof h?.name !== 'string' || !(h.size >= 0)) return c.close();
+  let got = 0, bad = false, done = false; const id = rb.fileOpen(h.name).catch(() => null); let last = id;
+  const say = r => { if (c.readyState === 'open') c.send(JSON.stringify(r)); };
+  c.onmessage = e => {
+    if (done) return;
+    if (typeof e.data === 'string') { done = true; last = last.then(async () => { const ok = await rb.fileEnd(await id, !bad && got === h.size); say(ok ? { ok: 1 } : { err: 'disk' }); }).catch(() => say({ err: 'disk' })); return; }
+    got += e.data.byteLength; if (got > h.size) { bad = true; return c.close(); }
+    last = last.then(async () => { if (!bad && !(await rb.fileWrite(await id, e.data))) { bad = true; done = true; rb.fileEnd(await id, false); say({ err: 'disk' }); } });
+  };
+  c.onclose = () => { if (!done) { done = true; last.then(async () => rb.fileEnd(await id, false)); } };
+}
+async function offer(p) {
+  const files = await rb.filePick(); if (!files.length) return tell(p, { t: 'nofile' });
+  for (const f of files) {
+    if (p !== active) { rb.fileShut(f.id); continue; }
+    const c = p.pc.createDataChannel('down:' + JSON.stringify({ name: f.name, size: f.size })); c.bufferedAmountLowThreshold = 128 << 10; c.binaryType = 'arraybuffer';
+    const over = new Promise(ok => { c.onmessage = ok; c.onclose = ok; });
+    try {
+      await new Promise((ok, no) => { c.onopen = ok; setTimeout(no, 8000); });
+      for (let o = 0; o < f.size && c.readyState === 'open';) {
+        const b = await rb.fileRead(f.id); if (!b?.byteLength) break;
+        for (let i = 0; i < b.byteLength && c.readyState === 'open'; i += 64 << 10) c.send(b.slice(i, i + (64 << 10))); o += b.byteLength;
+        if (c.bufferedAmount > 512 << 10) await new Promise(ok => { c.onbufferedamountlow = ok; c.addEventListener('close', ok); });
+      }
+      if (c.readyState === 'open') { c.send('end'); await over; }
+    } catch {}
+    c.close(); rb.fileShut(f.id);
+  }
 }
 function end(p) {
   if (!peers.delete(p.sid)) return;
@@ -115,6 +156,7 @@ function end(p) {
   if (!peers.size) { clearTimeout(idle); idle = setTimeout(() => { stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; }, 20000); }
 }
 rb.onlock(l => { locked = l; if (active) tell(active, { t: 's', locked, mons }); if (!l && peers.size) swap(); });
+rb.onclip(s => { if (active?.clip) tell(active, { t: 'clip', s }); });
 rb.onwake(() => signal?.kick());
 addEventListener('online', () => signal?.kick());
 $('stop').onclick = () => { if (active) { tell(active, { t: 'replaced' }); const a = active; setTimeout(() => end(a), 200); } };
@@ -124,5 +166,7 @@ $('turn').onsubmit = async e => {
   cfg.turn = id ? { id, token: token || cfg.turn?.token || '' } : null; await save();
   $('turnmsg').textContent = !id ? 'اتشال.' : (await rb.turn()).length ? 'شغال.' : 'البيانات مش مظبوطة. راجعها.';
 };
+$('wakeset').onclick = async () => { $('wakeset').disabled = true; $('wakemsg').textContent = 'لحظة…'; $('wakemsg').textContent = await rb.wakeSetup(); $('wakeset').disabled = false; };
+$('nolock').onclick = async () => { $('wakemsg').textContent = await rb.noLock() ? 'تمام. مش هيطلب باسورد لما يصحى من السليب.' : 'الويندوز رفض التغيير.'; };
 $('other').onclick = () => rb.viewer();
 boot();

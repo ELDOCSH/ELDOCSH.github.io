@@ -52,7 +52,7 @@ class Signal {
     for (const c of this.clients) if (c.connected) c.publish(topic, text, { qos: 0 });
   }
   kick() { for (const c of this.clients) if (!c.connected) c.reconnect(); }
-  close() { for (const c of this.clients) c.end(true); }
+  close() { this.closed = true; for (const c of this.clients) c.end(true); }
 }
 /* The short code for a laptop, which cannot photograph the screen. 60 random bits, stretched
    so that nobody watching a relay can guess it before it is retired. */

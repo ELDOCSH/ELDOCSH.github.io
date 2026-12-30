@@ -17,6 +17,8 @@ form{display:grid;gap:8px;margin-top:10px}form input{font:inherit;color:inherit;
 <button id="other">اتحكم في كمبيوتر تاني من هنا</button><img id="qr" alt="كود الربط"><p id="codeline">من لاب؟ اكتب الكود ده فيه: <b id="code"></b></p><p id="net">بحاول أوصل للنت…</p>
 <section><label><input type="checkbox" id="auto">يشتغل لوحده مع الويندوز</label></section>
 <section id="devs" hidden><h2>الموبايلات المربوطة</h2><ul id="list"></ul></section>
+<details><summary>تشغيل الكمبيوتر وهو مقفول أو سليب</summary><p>محتاج كابل نت، وجهاز تاني شغال في البيت على نفس الراوتر (موبايل قديم أو لاب) عليه «ريموت البيت».</p>
+<p><button id="wakeset">جهّز الويندوز</button> <button id="nolock">ما يطلبش باسورد بعد السليب</button></p><p id="wakemsg" role="status"></p><p>وفعّل Wake on LAN من إعدادات BIOS. زرار الباسورد بيخلّي أي حد قدام الجهاز يفتحه لما يصحى.</p></details>
 <details><summary>لو الموبايل مش بيوصل على نت الشريحة</summary><p>بعض الشبكات بتمنع الاتصال المباشر. اعمل TURN key من حساب Cloudflare (قسم Realtime) وحطه هنا.</p>
 <form id="turn"><input id="turnid" placeholder="Turn Token ID" aria-label="Turn Token ID"><input id="turntok" type="password" placeholder="API Token" aria-label="API Token"><button>احفظ وجرّب</button><p id="turnmsg" role="status"></p></form></details>
 <script src="mqtt.min.js"></script><script src="signal.js"></script><script src="host.js"></script></body></html>

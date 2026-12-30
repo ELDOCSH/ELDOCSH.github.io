@@ -20,22 +20,17 @@ module.exports = async (host, openViewer) => {
     const p = screen.getCursorScreenPoint(), b = screen.getPrimaryDisplay().bounds, fx = p.x / b.width, fy = p.y / b.height;
     console.log('cursor at', fx.toFixed(3), fy.toFixed(3)); if (Math.abs(fx - .25) > .01 || Math.abs(fy - .75) > .01) throw new Error('cursor did not follow');
     console.log('relays later:', await host.webContents.executeJavaScript('signal.clients.map(c=>c.connected)'), 'audio tracks', await host.webContents.executeJavaScript('stream.getAudioTracks().length'));
-    const input = require('../input').create(() => ({ x: 0, y: 0, width: b.width, height: b.height }));
-    const { desktopCapturer } = require('electron'); const id = (await desktopCapturer.getSources({ types: ['screen'] }))[0].id;
-    const D = 'navigator.mediaDevices.getDisplayMedia', U = 'navigator.mediaDevices.getUserMedia', M = `chromeMediaSource:'desktop',chromeMediaSourceId:'${id}'`;
-    for (const [n, c] of Object.entries({
-      plain: `${D}({video:true})`, never: `${D}({video:{cursor:'never'}})`, exact: `${D}({video:{cursor:{exact:'never'}}})`,
-      apply: `${D}({video:true}).then(async s=>{await s.getVideoTracks()[0].applyConstraints({cursor:'never'});return s})`,
-      gum: `${U}({video:{mandatory:{${M}}}})`, gumNever: `${U}({video:{cursor:'never',mandatory:{${M}}}})`, gumMand: `${U}({video:{mandatory:{${M},cursor:'never'}}})`, gumOpt: `${U}({video:{mandatory:{${M}},optional:[{googCursor:false},{cursor:'never'}]}})`,
-    })) {
-      try {
-        await host.webContents.executeJavaScript(`(async()=>{window.T=await ${c};window.TV=document.createElement('video');TV.muted=true;TV.srcObject=T;await TV.play();window.shot=()=>{const k=document.createElement('canvas');k.width=60;k.height=60;const g=k.getContext('2d');g.drawImage(TV,TV.videoWidth/2-20,TV.videoHeight/2-20,60,60,0,0,60,60);return [...g.getImageData(0,0,60,60).data]}})()`, true);
-        const at = async (x, y) => { input({ t: 'm', x, y }); await wait(900); return host.webContents.executeJavaScript('shot()'); };
-        const off = await at(.9, .1), on = await at(.5, .5), off2 = await at(.9, .1); const df = (a, z) => a.reduce((s, v, i) => s + (Math.abs(v - z[i]) > 40), 0);
-        console.log('CURSOR', n, 'setting', await host.webContents.executeJavaScript('T.getVideoTracks()[0].getSettings().cursor'), 'changed', df(off, on), 'noise', df(off, off2));
-      } catch (e) { console.log('CURSOR', n, 'error', e.message); }
-      await host.webContents.executeJavaScript('window.T&&T.getTracks().forEach(t=>t.stop());window.T=null');
-    }
+    // 1.1: clipboard, files and relative movement on real Windows
+    const { clipboard } = require('electron'), fs = require('fs'), path = require('path'), X = require('../extras');
+    await js("$('gok').click();set.seen=true"); phone.webContents.session.on('will-download', (_, i) => { const f = path.join(app.getPath('temp'), 'rb-down.bin'); i.setSavePath(f); i.once('done', (_, st) => { global.down = st === 'completed' && f; }); });
+    await wait(1200); clipboard.writeText('نسخة من ويندوز'); await until(() => js("clipLast==='نسخة من ويندوز'"), 8000, 'clipboard from PC');
+    await js("send({t:'clip',s:'from phone'})"); await until(() => clipboard.readText() === 'from phone', 5000, 'clipboard to PC'); console.log('clipboard both ways ok');
+    app.setPath('downloads', path.join(app.getPath('temp'), 'rb-dl')); await js("give([new File([new Uint8Array(3e6).fill(7)],'تجربة.bin')])");
+    const got = path.join(app.getPath('downloads'), 'تجربة.bin'); await until(() => fs.existsSync(got), 20000, 'file to PC'); if (fs.statSync(got).size !== 3e6) throw new Error('file size');
+    await js("send({t:'getfile'})"); await until(() => global.down, 20000, 'file from PC'); if (!fs.readFileSync(global.down).equals(fs.readFileSync(process.env.RB_TESTFILE))) throw new Error('file differs'); console.log('files both ways ok');
+    await js('moveTo(.5,.5)'); await wait(600); const q0 = screen.getCursorScreenPoint(); await js('turn(60,-40)'); await wait(600); const q1 = screen.getCursorScreenPoint(); console.log('relative move', q1.x - q0.x, q1.y - q0.y); if (q1.x <= q0.x || q1.y >= q0.y) throw new Error('relative move');
+    const parse = s => new Promise(ok => require('child_process').execFile('powershell.exe', ['-NoProfile', '-Command', '$e=$null;[void][System.Management.Automation.Language.Parser]::ParseInput([Console]::In.ReadToEnd(),[ref]$null,[ref]$e);$e.Count'], (e, o) => ok(o.trim())).stdin.end(s));
+    console.log('scripts parse errors', await parse(X.WAKE), await parse(X.NOLOCK), 'macs', X.macs().length); X.wol(JSON.stringify(X.macs())); await wait(1500);
     console.log('SELFTEST PASS'); app.exit(0);
   } catch (e) { console.log('SELFTEST FAIL', e.message); app.exit(1); }
 };
