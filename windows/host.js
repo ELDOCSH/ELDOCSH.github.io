@@ -39,7 +39,7 @@ function capture() {
   return capturing ||= (async () => {
     for (let i = 0; ; i++) {
       try {
-        mons = await rb.grab(monitor); const s = window.grabbed, old = stream; stream = s;
+        mons = await rb.grab(monitor, i < 2); const s = window.grabbed, old = stream; stream = s;
         s.getVideoTracks()[0].onended = () => { if (stream === s) { stream = null; if (peers.size) swap(); } };
         old?.getTracks().forEach(t => { t.onended = null; t.stop(); });
         return s;

@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), stage = $('stage'), video = $('view'), arrow = $('arrow'), typer = $('typer'), note = $('note');
 const desktop = matchMedia('(pointer:fine)').matches && !window.Native;
 const phoneName = () => { try { return Native.name(); } catch { return new URLSearchParams(location.search).get('name') || 'موبايل'; } };
-if (desktop) { $('scan').hidden = $('kbd').hidden = $('drag').hidden = $('right').hidden = true; $('full').hidden = false; $('arrow').style.display = 'none'; }
+if (desktop) { $('scan').hidden = $('kbd').hidden = $('drag').hidden = $('right').hidden = true; $('full').hidden = false; $('arrow').style.display = 'none'; $('bar').style.flexWrap = 'wrap'; $('bar').prepend($('out'), $('full'), $('qual'), $('snd'), $('mon')); }
 
 /* ---------- home: saved computers and the QR scanner ---------- */
 const pcs = () => { try { return JSON.parse(localStorage.pcs || '[]'); } catch { return []; } };

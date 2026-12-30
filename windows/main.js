@@ -2,7 +2,7 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, session, desktopCapturer, powerSaveBlocker, powerMonitor, safeStorage, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path'), os = require('os'), { execFile } = require('child_process');
 const WIN = process.platform === 'win32', TEST = process.argv.includes('--selftest'), TASK = 'RemoteElBeit';
-let win, viewer, tray, quitting = false, index = 0, target = null, input = () => {}, blocker = null;
+let win, viewer, tray, quitting = false, index = 0, sound = true, target = null, input = () => {}, blocker = null;
 app.setAppUserModelId('com.eldocsh.remotebeit');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 if (TEST) app.setPath('userData', path.join(os.tmpdir(), 'rb-test-' + Date.now()));
@@ -49,7 +49,7 @@ function handlers() {
   });
   h('qr', t => require('qrcode').toDataURL(t, { margin: 2, width: 580, errorCorrectionLevel: 'M' }));
   h('autostart', autostart);
-  h('grab', async n => { index = n | 0; const { n: count } = await pick(); await win.webContents.executeJavaScript('grab()', true); return count; });
+  h('grab', async ({ n, audio }) => { index = n | 0; sound = !!audio; const { n: count } = await pick(); await win.webContents.executeJavaScript('grab()', true); return count; });
   h('turn', async () => {
     const t = load().turn; if (!t?.id || !t.token) return [];
     try {
@@ -82,7 +82,7 @@ app.whenReady().then(async () => {
   if (WIN) input = require('./input').create(rect);
   handlers(); Menu.setApplicationMenu(null);
   const ses = session.fromPartition('persist:host');
-  ses.setDisplayMediaRequestHandler(async (_, cb) => { try { const { s } = await pick(); cb(WIN && !TEST ? { video: s, audio: 'loopback' } : { video: s }); } catch { cb({}); } });
+  ses.setDisplayMediaRequestHandler(async (_, cb) => { try { const { s } = await pick(); cb(WIN && sound ? { video: s, audio: 'loopback' } : { video: s }); } catch { cb({}); } });
   const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
   win = new BrowserWindow({ width: 460, height: 720, show: false, icon, backgroundColor: '#10191c', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload.js'), session: ses, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
