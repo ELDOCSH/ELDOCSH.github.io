@@ -23,6 +23,7 @@ module.exports = async (host, openViewer) => {
     // 1.1: clipboard, files and relative movement on real Windows
     const { clipboard } = require('electron'), fs = require('fs'), path = require('path'), X = require('../extras');
     await js("$('gok').click();set.seen=true"); phone.webContents.session.on('will-download', (_, i) => { const f = path.join(app.getPath('temp'), 'rb-down.bin'); i.setSavePath(f); i.once('done', (_, st) => { global.down = st === 'completed' && f; }); });
+    console.log('clipboard formats', clipboard.has('ExcludeClipboardContentFromMonitorProcessing'), clipboard.availableFormats(), await host.webContents.executeJavaScript('active?.clip'), await js('set.clip+" "+live'));
     await wait(1200); clipboard.writeText('نسخة من ويندوز'); await until(() => js("clipLast==='نسخة من ويندوز'"), 8000, 'clipboard from PC');
     await js("send({t:'clip',s:'from phone'})"); await until(() => clipboard.readText() === 'from phone', 5000, 'clipboard to PC'); console.log('clipboard both ways ok');
     app.setPath('downloads', path.join(app.getPath('temp'), 'rb-dl')); await js("give([new File([new Uint8Array(3e6).fill(7)],'تجربة.bin')])");

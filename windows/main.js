@@ -85,7 +85,7 @@ function handlers() {
 }
 function openViewer(show = true) {
   if (viewer && !viewer.isDestroyed()) { viewer.show(); viewer.focus(); return viewer; }
-  viewer = new BrowserWindow({ width: 1180, height: 760, show, icon: path.join(__dirname, 'icon.png'), backgroundColor: '#10191c', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload-viewer.js'), partition: 'persist:viewer', sandbox: true, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
+  viewer = new BrowserWindow({ width: 1180, height: 760, show, icon: path.join(__dirname, 'icon.png'), backgroundColor: '#ffb531', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload-viewer.js'), partition: 'persist:viewer', sandbox: true, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   viewer.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); viewer.webContents.on('will-navigate', e => e.preventDefault());
   viewer.loadFile(path.join(__dirname, 'client/index.html'), { query: { name: os.hostname() } });
   return viewer;
@@ -96,7 +96,7 @@ app.whenReady().then(async () => {
   const ses = session.fromPartition('persist:host');
   ses.setDisplayMediaRequestHandler(async (_, cb) => { try { const { s } = await pick(); cb(WIN && sound ? { video: s, audio: 'loopback' } : { video: s }); } catch { cb({}); } });
   const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
-  win = new BrowserWindow({ width: 460, height: 720, show: false, icon, backgroundColor: '#10191c', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload.js'), session: ses, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 440, height: 780, show: false, icon, backgroundColor: '#ffb531', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload.js'), session: ses, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('render-process-gone', () => { input({ t: 'up' }); win.reload(); });
   win.on('close', e => { if (!quitting && !TEST) { e.preventDefault(); win.hide(); } });

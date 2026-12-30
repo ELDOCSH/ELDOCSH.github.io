@@ -2,21 +2,30 @@
 const $ = id => document.getElementById(id), stage = $('stage'), video = $('view'), arrow = $('arrow'), typer = $('typer'), note = $('note');
 const desktop = matchMedia('(pointer:fine)').matches && !window.Native;
 const phoneName = () => { try { return Native.name(); } catch { return new URLSearchParams(location.search).get('name') || 'موبايل'; } };
-if (desktop) { for (const i of ['scan', 'kbd', 'drag', 'right', 'touch', 'speedrow']) $(i).hidden = true; $('full').hidden = false; $('arrow').style.display = 'none'; $('menu').before($('full')); }
+if (desktop) { for (const i of ['scan', 'kbd', 'drag', 'right', 'touch', 'speedrow']) $(i).hidden = true; $('full').hidden = false; $('arrow').style.display = 'none'; $('touchrow').hidden = true; $('code').placeholder = 'اكتب الكود هنا'; $('room').classList.add('desk'); }
 
 /* ---------- home: saved computers and the QR scanner ---------- */
 const pcs = () => { try { return JSON.parse(localStorage.pcs || '[]'); } catch { return []; } };
 const keep = l => { localStorage.pcs = JSON.stringify(l); };
 function home(text) {
   $('room').hidden = $('cam').hidden = $('helper').hidden = true; $('behelper').hidden = !box || !pcs().some(p => p.macs?.length); $('home').hidden = false; $('msg').textContent = text || '';
-  const l = pcs(); $('code').value = ''; $('tip').textContent = desktop && !l.length ? 'افتح «ريموت البيت» على الكمبيوتر التاني، واكتب هنا الكود اللي تحت الباركود.' : l.length ? 'دوس على الكمبيوتر عشان يفتح.' : 'افتح «ريموت البيت» على الكمبيوتر، وبعدين صوّر الكود اللي هيظهر.';
-  $('scan').textContent = l.length ? 'اربط كمبيوتر تاني' : 'صوّر الكود'; $('pcs').textContent = '';
+  const l = pcs(); $('code').value = ''; $('scan').querySelector('span').textContent = l.length ? 'اربط كمبيوتر تاني' : 'صوّر الكود'; $('pcs').textContent = ''; $('pcs').classList.toggle('many', l.length > 1);
+  const make = (cls, text, ic, fn) => { const b = document.createElement('button'), s = document.createElement('span'); b.className = cls; if (ic) b.innerHTML = icon(ic); s.textContent = text; b.append(s); b.onclick = fn; return b; };
+  const screen = (big, act, ic, fn) => { const b = make('set', act, ic, fn), s = document.createElement('strong'); s.textContent = big; b.prepend(s); return b; };
+  const foot = () => { const f = document.createElement('div'); f.className = 'foot'; return f; };
+  if (!l.length) { const d = document.createElement('div'); d.className = 'pc'; d.append(screen(desktop ? 'اكتب كود الكمبيوتر التاني' : 'افتح ريموت البيت على الكمبيوتر', desktop ? 'اكتبه' : 'وصوّر الكود', 'qr', () => desktop ? $('code').focus() : $('scan').click()), foot()); $('pcs').append(d); }
   for (const p of l) {
-    const d = document.createElement('div'), a = document.createElement('button'), b = document.createElement('button'); d.className = 'pc';
-    a.textContent = p.name; b.textContent = 'امسح'; a.onclick = () => enter(p);
-    b.onclick = () => { if (b.dataset.sure) { keep(pcs().filter(x => x.room !== p.room)); home(); } else { b.dataset.sure = 1; b.textContent = 'متأكد؟'; } };
-    d.append(a); if (p.macs?.length && p.wake) { const w = document.createElement('button'); w.textContent = 'شغّله'; w.className = 'wake'; w.onclick = () => wake(p); d.append(w); } d.append(b); $('pcs').append(d);
+    const d = document.createElement('div'); d.className = 'pc';
+    const a = screen(p.name, 'افتحه', 'desk', () => grow(a, () => enter(p)));
+    const b = make('del', 'امسحه', 'trash', () => { if (b.dataset.sure) { keep(pcs().filter(x => x.room !== p.room)); home(); } else { b.dataset.sure = 1; b.lastChild.textContent = 'متأكد؟'; } });
+    d.append(a, foot()); if (p.macs?.length && p.wake) d.append(make('wake', 'شغّله لو مقفول', 'power', () => grow(a, () => wake(p)))); d.append(b); $('pcs').append(d);
   }
+}
+/* the monitor on the home page grows into the real picture */
+function grow(el, go) {
+  if (!document.startViewTransition) return go();
+  $('mid').style.viewTransitionName = 'none'; el.style.viewTransitionName = 'pc';
+  document.startViewTransition(() => { el.style.viewTransitionName = ''; $('mid').style.viewTransitionName = ''; go(); });
 }
 let eye;
 $('scan').onclick = async () => {
@@ -85,8 +94,8 @@ async function accept(m, me, info, to) {
     if (e.channel.label.startsWith('down:')) return take(e.channel);
     if (e.channel.label === 'm') { moves = e.channel; return; }
     ctl = e.channel; ctl.onmessage = x => message(JSON.parse(x.data)); ctl.onclose = () => { if (p === pc) retry(true); };
-    const go = () => { if (p !== pc) return; clearTimeout(timer); clearInterval(again); live = true; tries = 0; failed = false; heard = Date.now(); signal?.close(); signal = null; send({ t: 'q', v: QUAL[pick][1] }); send({ t: 'clipon', v: set.clip }); clipOut(); waker?.close(); if (!set.seen) guide(); };
-    ctl.readyState === 'open' ? go() : ctl.onopen = go;
+    const up = () => { if (p !== pc) return; clearTimeout(timer); clearInterval(again); live = true; tries = 0; failed = false; heard = Date.now(); signal?.close(); signal = null; send({ t: 'q', v: set.q }); send({ t: 'clipon', v: set.clip }); clipOut(); waker?.close(); if (!set.seen) guide(); };
+    ctl.readyState === 'open' ? up() : ctl.onopen = up;
   };
   await p.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await p.setLocalDescription(await p.createAnswer()); await gathered(p, 2500);
   if (p === pc) signal?.send(to, info.id, { t: 'answer', sid: me, sdp: p.localDescription.sdp });
@@ -113,7 +122,7 @@ addEventListener('online', () => { if (want) { tries = 0; connect(); } });
 let W = 16, H = 9, scale = 1, zoom = 1, px = 0, py = 0, cx = .5, cy = .5, dirty = false;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 video.addEventListener('resize', layout); new ResizeObserver(() => layout()).observe(stage);
-function layout() { if (video.videoWidth) { W = video.videoWidth; H = video.videoHeight; } scale = Math.min(stage.clientWidth / W, stage.clientHeight / H) || 1; video.style.width = W * scale + 'px'; video.style.height = H * scale + 'px'; draw(); }
+function layout() { if (video.videoWidth) { W = video.videoWidth; H = video.videoHeight; } $('room').style.setProperty('--ar', W + '/' + H); scale = Math.min(stage.clientWidth / W, stage.clientHeight / H) || 1; video.style.width = W * scale + 'px'; video.style.height = H * scale + 'px'; draw(); }
 function draw() {
   const sw = stage.clientWidth, sh = stage.clientHeight, w = W * scale * zoom, h = H * scale * zoom;
   if (zoom > 1 && set.touch === 'pad') { px = clamp(px, sw * .2 - cx * w, sw * .8 - cx * w); py = clamp(py, sh * .2 - cy * h, sh * .8 - cy * h); }
@@ -146,7 +155,7 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('wheel', e => { e.preventDefault(); const k = e.deltaMode ? 40 : 1.2; wheel(e.deltaX * k, e.deltaY * k); }, { passive: false });
 
 /* ---------- settings kept on this device ---------- */
-const set = { touch: 'pad', speed: 1, clip: true, arrows: false, hidden: false, seen: false, fab: [.94, .8], helper: false };
+const set = { touch: 'pad', speed: 1, clip: true, arrows: false, hidden: false, seen: false, q: 'auto', fab: [.94, .8], helper: false };
 try { Object.assign(set, JSON.parse(localStorage.set || '{}')); } catch {}
 const keepSet = () => { localStorage.set = JSON.stringify(set); paint(); };
 
@@ -154,11 +163,12 @@ const keepSet = () => { localStorage.set = JSON.stringify(set); paint(); };
 const fingers = new Map(); let downAt = 0, moved = 0, most = 0, lastTap = 0, holding = false, locking = false, mode = '', gap = 0, mid, wx = 0, wy = 0, press, long = false, spot = null;
 function wheel(dx, dy) { wx += dx; wy += dy; const a = Math.trunc(wx), b = Math.trunc(wy); if (a || b) { wx -= a; wy -= b; send({ t: 'w', dx: a, dy: b }); } }
 const two = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
-stage.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') return; e.preventDefault(); stage.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+let touching = 'pad';
+const onDown = (el, way) => el.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return; e.preventDefault(); el.setPointerCapture(e.pointerId); if (!fingers.size) touching = way(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (fingers.size === 1) {
     downAt = Date.now(); moved = 0; most = 1; mode = '';
-    if (set.touch === 'pad') { if (downAt - lastTap < 280 && !locking) { holding = true; button(0, 1); } return; }
+    if (touching === 'pad') { if (downAt - lastTap < 280 && !locking) { holding = true; button(0, 1); } return; }
     // A second tap close by lands exactly on the first, so it counts as a double click.
     const again = spot && downAt - lastTap < 400 && Math.hypot(e.clientX - spot.x, e.clientY - spot.y) < 34;
     if (!again) at(e); spot = { x: e.clientX, y: e.clientY }; long = false;
@@ -166,31 +176,39 @@ stage.addEventListener('pointerdown', e => {
     else press = setTimeout(() => { long = true; navigator.vibrate?.(25); }, 420);
   } else { clearTimeout(press); most = Math.max(most, fingers.size); if (fingers.size === 2) { mid = two(); gap = mid.d; } }
 });
-stage.addEventListener('pointermove', e => {
+const onMove = e => {
   const f = fingers.get(e.pointerId); if (!f) return;
   const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; moved += Math.hypot(dx, dy);
   if (fingers.size === 1 && most === 1) {
-    if (set.touch === 'pad') { if (moved < 4) return; const k = set.speed * (1.1 + Math.min(1.6, Math.hypot(dx, dy) / 12)); return moveTo(cx + dx * k / (W * scale * zoom), cy + dy * k / (H * scale * zoom)); }
+    if (touching === 'pad') { if (moved < 4) return; const k = set.speed * (1.1 + Math.min(1.6, Math.hypot(dx, dy) / 12)); return moveTo(cx + dx * k / (W * scale * zoom), cy + dy * k / (H * scale * zoom)); }
     if (moved < 10) return; clearTimeout(press);
     if (long && !holding) { holding = true; button(0, 1); }
     if (holding) at(e); else { mode = 'scroll'; wheel(-dx * 3, -dy * 3); }
   } else if (fingers.size === 2 && !holding) {
-    const t = two(); if (!mode) { if (Math.abs(t.d - gap) > 26) mode = 'zoom'; else if (Math.hypot(t.x - mid.x, t.y - mid.y) > 10) mode = set.touch === 'direct' && zoom > 1 ? 'zoom' : 'scroll'; }
+    const t = two(); if (!mode) { if (Math.abs(t.d - gap) > 26) mode = 'zoom'; else if (Math.hypot(t.x - mid.x, t.y - mid.y) > 10) mode = touching === 'direct' && zoom > 1 ? 'zoom' : 'scroll'; }
     if (mode === 'zoom') { const r = stage.getBoundingClientRect(), z = clamp(zoom * t.d / gap, 1, 5), fx = t.x - r.left, fy = t.y - r.top; px = fx - (mid.x - r.left - px) * z / zoom; py = fy - (mid.y - r.top - py) * z / zoom; zoom = z; gap = t.d; draw(); }
     else if (mode === 'scroll') wheel((mid.x - t.x) * 3, (mid.y - t.y) * 3);
     if (mode) mid = t;
   }
-});
+};
 function lift(e) {
   if (!fingers.delete(e.pointerId) || fingers.size) return; clearTimeout(press);
   const up = e.type === 'pointerup', tap = up && Date.now() - downAt < 260 && moved < 12;
   if (holding) { holding = false; button(0, 0); clearMods(); lastTap = 0; return; }
   if (mode) return;
-  if (set.touch === 'direct') { if (up && most === 1 && moved < 10) { if (long) click(2); else { click(0); lastTap = Date.now(); } } else if (tap && most === 2) click(2); return; }
+  if (touching === 'direct') { if (up && most === 1 && moved < 10) { if (long) click(2); else { click(0); lastTap = Date.now(); } } else if (tap && most === 2) click(2); return; }
   if (tap) { if (most === 2) click(2); else if (most === 1 && !locking) { click(0); lastTap = Date.now(); } }
 }
-stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
-$('drag').onclick = () => { locking = !locking; if (set.touch === 'pad') button(0, locking ? 1 : 0); $('drag').classList.toggle('on', locking); sheet(false); };
+onDown(stage, () => set.touch); onDown($('surface'), () => 'pad');
+for (const el of [stage, $('surface')]) { el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift); }
+/* the upright trackpad's own buttons and scroll strip */
+for (const [id, b] of [['lb', 0], ['rb', 2]]) {
+  const el = $(id); let on = false; const go = d => { if (on === d) return; on = d; el.classList.toggle('hit', d); button(b, +d); if (!d) clearMods(); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); go(true); }); for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => go(false));
+}
+{ let y = null, sum = 0; const s = $('strip'); s.addEventListener('pointerdown', e => { e.preventDefault(); s.setPointerCapture(e.pointerId); y = e.clientY; });
+  s.addEventListener('pointermove', e => { if (y === null) return; const d = e.clientY - y; y = e.clientY; sum += d; s.style.backgroundPositionY = sum + 'px'; wheel(0, d * 4); }); for (const t of ['pointerup', 'pointercancel']) s.addEventListener(t, () => { y = null; }); }
+$('drag').onclick = () => { locking = !locking; if (set.touch === 'pad') button(0, locking ? 1 : 0); $('drag').classList.toggle('on', locking); $('drag').setAttribute('aria-pressed', locking); };
 function noDrag() { locking = holding = false; $('drag').classList.remove('on'); }
 $('right').onclick = () => click(2);
 
@@ -201,7 +219,7 @@ function endHeld() { for (const g of [...held]) press1(g, false); document.query
 function play(on) {
   if (gaming === on) return; gaming = on; if (!on) { endHeld(); send({ t: 'where' }); }
   if (desktop) { if (on) stage.requestPointerLock()?.catch?.(() => play(false)); else if (document.pointerLockElement) document.exitPointerLock(); }
-  else { $('pad').hidden = !on; $('bar').hidden = on || set.hidden; if (on) { typer.blur(); $('keys').hidden = true; } }
+  else { $('pad').hidden = !on; if (on) typer.blur(); }
   arrow.style.visibility = on ? 'hidden' : ''; $('game').classList.toggle('on', on); paint();
 }
 $('game').onclick = () => { sheet(false); play(!gaming); }; $('nogame').onclick = () => play(false);
@@ -233,25 +251,31 @@ $('menu').onclick = () => sheet($('sheet').hidden); $('sheet').onclick = e => { 
 function showBar(on) { set.hidden = !on; keepSet(); if (!on) { sheet(false); typer.blur(); } }
 $('hide').onclick = () => showBar(false);
 function paint() {
-  $('bar').hidden = set.hidden || gaming && !desktop; $('fab').hidden = !set.hidden || gaming && !desktop; $('keys').hidden = set.hidden || desktop || document.activeElement !== typer;
+  const c = $('room').classList, typing = !desktop && document.activeElement === typer; c.toggle('gaming', gaming); c.toggle('typing', typing && !gaming); c.toggle('bare', set.hidden && !typing && !gaming);
   $('fab').style.left = `clamp(6px,calc(${set.fab[0] * 100}% - 24px),calc(100% - 54px))`; $('fab').style.top = `clamp(6px,calc(${set.fab[1] * 100}% - 24px),calc(100% - 54px))`;
-  $('touch').textContent = set.touch === 'pad' ? 'اللمس: زي الماوس' : 'اللمس: مكان الصباع'; $('speed').value = set.speed; $('speedv').textContent = '×' + (+set.speed).toFixed(1);
-  $('clip').textContent = set.clip ? 'النسخ المشترك: شغال' : 'النسخ المشترك: مقفول'; $('wasd').textContent = set.arrows ? 'الأسهم' : 'WASD';
+  for (const [id, v] of [['touch', set.touch], ['qual', set.q]]) for (const b of $(id).children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); } $('speed').value = set.speed; $('speedv').textContent = '×' + (+set.speed).toFixed(1);
+  $('clip').setAttribute('aria-checked', set.clip); $('snd').setAttribute('aria-checked', !video.muted); $('wasd').textContent = set.arrows ? 'الأسهم' : 'WASD';
 }
 let fabAt = null;
 $('fab').addEventListener('pointerdown', e => { fabAt = [e.clientX, e.clientY, false]; $('fab').setPointerCapture(e.pointerId); });
 $('fab').addEventListener('pointermove', e => { if (!fabAt) return; if (Math.hypot(e.clientX - fabAt[0], e.clientY - fabAt[1]) > 10) fabAt[2] = true; if (fabAt[2]) { const r = $('mid').getBoundingClientRect(); set.fab = [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)]; paint(); } });
-$('fab').addEventListener('pointerup', () => { const dragged = fabAt?.[2]; fabAt = null; dragged ? keepSet() : showBar(true); });
-$('touch').onclick = () => { if (locking) { if (set.touch === 'pad') button(0, 0); noDrag(); } set.touch = set.touch === 'pad' ? 'direct' : 'pad'; keepSet(); draw(); };
+let fabDragged = false;
+$('fab').addEventListener('pointerup', () => { fabDragged = !!fabAt?.[2]; fabAt = null; if (fabDragged) keepSet(); });
+$('fab').onclick = () => { if (!fabDragged) showBar(true); fabDragged = false; };
+$('touch').onclick = e => { const v = e.target.dataset.v; if (!v) return; if (locking) { if (set.touch === 'pad') button(0, 0); noDrag(); } set.touch = v; keepSet(); draw(); };
 $('speed').oninput = e => { set.speed = +e.target.value; keepSet(); };
 $('winkey').onclick = () => { tapKey(91); sheet(false); };
+/* each gesture is drawn: a filled dot is a finger, a ring is a tap, a line is where it travels */
+const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="currentColor"/>`, ring = (x, y, r = 16) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="currentColor" stroke-width="2.6"/>`;
+const go = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = k => `${x2 - 9 * Math.cos(a + k)} ${y2 - 9 * Math.sin(a + k)}`; return `<path d="M${x1} ${y1}L${x2} ${y2}M${h(.6)}L${x2} ${y2}L${h(-.6)}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`; };
+const G = { move: dot(18, 40) + go(32, 34, 66, 16), tap: dot(38, 30) + ring(38, 30), twice: dot(38, 30) + ring(38, 30) + ring(38, 30, 24), hold: dot(20, 32) + ring(20, 32) + go(42, 32, 70, 32), two: dot(26, 30) + ring(26, 30) + dot(56, 30) + ring(56, 30), scroll: dot(26, 40) + dot(50, 40) + go(38, 26, 38, 2), zoom: dot(30, 36) + dot(46, 22) + go(20, 45, 6, 57) + go(56, 13, 70, 1), press: dot(38, 30) + ring(38, 30) + `<path d="M38 6v-6M62 30h6M8 30h6M38 54v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`, swipe: dot(38, 44) + go(38, 30, 38, 4) };
 function guide() {
   typer.blur();
-  const l = desktop ? [['ملف', 'اسحبه وارميه على الشاشة يتبعت'], ['نسخ ولصق', 'انسخ من هنا والصق هناك، والعكس'], ['ألعاب', 'الماوس بيتمسك جوه اللعبة. Esc بيسيبه']]
-    : set.touch === 'pad' ? [['صباع واحد', 'يحرّك السهم'], ['لمسة', 'كليك'], ['لمستين', 'دبل كليك'], ['لمسة وبعدها سحب', 'سحب وتحديد'], ['لمسة بصباعين', 'كليك يمين'], ['صباعين فوق وتحت', 'تمرير'], ['صباعين يبعدوا', 'تكبير']]
-    : [['لمسة', 'كليك في نفس المكان'], ['لمستين', 'دبل كليك'], ['ضغطة طويلة', 'كليك يمين'], ['ضغطة طويلة وسحب', 'سحب وتحديد'], ['صباع واحد', 'تمرير'], ['صباعين يبعدوا', 'تكبير وتحريك']];
-  $('gtitle').textContent = desktop ? 'قبل ما تبدأ' : 'حركات الصوابع'; $('glist').textContent = '';
-  for (const [a, b] of l) { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = a; d.textContent = b; $('glist').append(t, d); }
+  const l = desktop ? [['', 'تبعت ملف', 'اسحبه وارميه على الشاشة'], ['', 'نسخ ولصق', 'انسخ من هنا والصق هناك، والعكس'], ['', 'ألعاب', 'الماوس بيتمسك جوه اللعبة، وEsc بيسيبه']]
+    : set.touch === 'pad' ? [['move', 'حرّك السهم', 'صباع واحد في أي مكان'], ['tap', 'كليك', 'لمسة'], ['twice', 'دبل كليك', 'لمستين ورا بعض'], ['two', 'كليك يمين', 'لمسة بصباعين'], ['hold', 'سحب وتحديد', 'لمسة وبعدها سحب'], ['scroll', 'تمرير', 'صباعين فوق أو تحت'], ['zoom', 'تكبير', 'ابعد صباعينك']]
+    : [['tap', 'كليك', 'لمسة في نفس المكان'], ['twice', 'دبل كليك', 'لمستين ورا بعض'], ['press', 'كليك يمين', 'ضغطة طويلة'], ['hold', 'سحب وتحديد', 'ضغطة طويلة وسحب'], ['swipe', 'تمرير', 'صباع واحد'], ['zoom', 'تكبير', 'ابعد صباعينك']];
+  $('gtitle').textContent = desktop ? 'قبل ما تبدأ' : 'صوابعك هي الماوس'; $('glist').textContent = ''; $('glist').classList.toggle('text', desktop); $('glist').style.setProperty('--n', l.length);
+  for (const [g, a, b] of l) { const li = document.createElement('li'), t = document.createElement('strong'); if (g) li.innerHTML = `<svg viewBox="0 0 76 58" aria-hidden="true">${G[g]}</svg>`; t.textContent = a; li.append(t, b); $('glist').append(li); }
   $('guide').hidden = false;
 }
 $('help').onclick = () => { sheet(false); guide(); }; $('gok').onclick = () => { $('guide').hidden = true; set.seen = true; keepSet(); if (desktop) stage.focus(); };
@@ -353,8 +377,9 @@ typer.addEventListener('input', e => {
   if (add) { const c = add.toUpperCase().charCodeAt(0); if (mods.size && add.length === 1 && (c >= 65 && c <= 90 || c >= 48 && c <= 57)) tapKey(c); else send({ t: 'x', s: add }); clearMods(); }
   if (!e.isComposing && (now.length > 200 || now.length < 4 || add.includes('\n'))) resetTyper();
 });
-typer.addEventListener('focus', () => { resetTyper(); $('kbd').classList.add('on'); paint(); }); typer.addEventListener('blur', () => { $('kbd').classList.remove('on'); setTimeout(paint); });
-for (const i of ['bar', 'keys']) $(i).addEventListener('mousedown', e => e.preventDefault());   // the phone keyboard stays open
+typer.addEventListener('focus', () => { resetTyper(); paint(); }); typer.addEventListener('blur', () => { setTimeout(paint); });
+for (const i of ['r1', 'keys']) $(i).addEventListener('mousedown', e => e.preventDefault());   // the phone keyboard stays open
+$('nokbd').onclick = () => typer.blur();
 $('kbd').onclick = () => document.activeElement === typer ? typer.blur() : typer.focus({ preventScroll: true });
 const mods = new Set(), modButtons = document.querySelectorAll('[data-mod]');
 modButtons.forEach(b => b.onclick = () => { const c = +b.dataset.mod, on = !mods.has(c); on ? mods.add(c) : mods.delete(c); b.classList.toggle('on', on); send({ t: 'k', c, d: on ? 1 : 0 }); });
@@ -371,8 +396,7 @@ for (const [ev, d] of [['keydown', 1], ['keyup', 0]]) stage.addEventListener(ev,
 addEventListener('blur', () => { if (desktop) { down.clear(); send({ t: 'up' }); clearMods(); } });
 $('full').onclick = async () => { if (document.fullscreenElement) return document.exitFullscreen(); try { await document.documentElement.requestFullscreen(); await navigator.keyboard.lock(); } catch {} stage.focus(); };
 
-const QUAL = [['تلقائي', 'auto'], ['سريع', 'fast'], ['أوضح حاجة', 'sharp']]; let pick = 0;
-$('qual').onclick = () => { pick = (pick + 1) % 3; $('qual').textContent = 'الجودة: ' + QUAL[pick][0]; send({ t: 'q', v: QUAL[pick][1] }); };
-$('snd').onclick = () => { video.muted = !video.muted; $('snd').textContent = video.muted ? 'الصوت مقفول' : 'الصوت شغال'; };
+$('qual').onclick = e => { const v = e.target.dataset.v; if (!v) return; set.q = v; keepSet(); send({ t: 'q', v }); };
+$('snd').onclick = () => { video.muted = !video.muted; paint(); };
 $('mon').onclick = () => send({ t: 'mon' }); $('out').onclick = () => leave();
 paint(); set.helper ? helper(true) : home();

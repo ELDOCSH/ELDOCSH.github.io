@@ -25,12 +25,13 @@ const file = {
 };
 
 let last = '', poll;
+const hush = f => { try { return clipboard.readBuffer(f).length > 0; } catch { return false; } };
 const clip = {
   start(tell) {
     clearInterval(poll); last = clipboard.readText();
     poll = setInterval(() => {
       // Password managers mark what they copy; leave that on this computer.
-      if (clipboard.has('ExcludeClipboardContentFromMonitorProcessing') || clipboard.has('Clipboard Viewer Ignore')) return;
+      if (hush('ExcludeClipboardContentFromMonitorProcessing') || hush('Clipboard Viewer Ignore')) return;
       const s = clipboard.readText(); if (s && s !== last && s.length <= 50000) tell(s); last = s;
     }, 700);
   },

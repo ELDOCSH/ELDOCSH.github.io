@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         return c;
       }
     };
-    web.setBackgroundColor(Color.rgb(16, 25, 28));
+    web.setBackgroundColor(Color.rgb(30, 13, 36));
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
       }
     });
     FrameLayout root = new FrameLayout(this);
-    root.setBackgroundColor(Color.rgb(16, 25, 28));
+    root.setBackgroundColor(Color.rgb(30, 13, 36));
     root.addView(web);
     setContentView(root);
     if (Build.VERSION.SDK_INT >= 30) {

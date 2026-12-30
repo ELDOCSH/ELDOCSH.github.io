@@ -1,67 +1,53 @@
 <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: 'self';media-src blob: mediastream:;style-src 'unsafe-inline';connect-src wss: ws:">
-<title>ريموت البيت</title><style>
-:root{--bg:#10191c;--panel:#1a272b;--key:#26363b;--ink:#edf3f1;--dim:#a9bcbc;--lamp:#ffc45c;--on:#241a05}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Arabic","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
-[hidden]{display:none!important}button{font:inherit;color:inherit;border:0;touch-action:manipulation}
-#home>*{flex:none}#home{height:100%;overflow:auto;padding:32px 24px;display:flex;flex-direction:column;gap:18px;max-width:480px;margin:auto}
-#home h1{font-size:30px;line-height:1.35}#home p{color:var(--dim)}
-.pc .wake{color:var(--lamp)!important}.pc{display:flex;gap:8px}.pc button:first-child{flex:1;text-align:start;padding:18px 20px;border-radius:16px;background:var(--panel);font-size:19px;font-weight:600}
-.pc button+button{width:64px;border-radius:16px;background:var(--panel);color:var(--dim);font-size:14px}
-#scan{margin-top:auto;min-height:60px;border-radius:16px;background:var(--lamp);color:var(--on);font-weight:700;font-size:19px}
-#typed{display:flex;gap:8px;margin-top:auto}#typed input{flex:1;min-width:0;height:56px;padding:0 16px;font:600 19px monospace;color:inherit;text-align:center;direction:ltr;background:var(--panel);border:1px solid #3a4f55;border-radius:16px;user-select:text;-webkit-user-select:text}#typed button{width:84px;border-radius:16px;background:var(--key);font-weight:600}
-#scan{margin-top:0!important}:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}#stage:focus{outline:0}
-#msg{color:var(--lamp);min-height:1.6em}
-#cam{position:fixed;inset:0;background:#000}#cam video{width:100%;height:100%;object-fit:cover}
-#frame{position:absolute;inset:0;margin:auto;width:min(64vw,64vh);aspect-ratio:1;border:3px solid var(--lamp);border-radius:24px;box-shadow:0 0 0 100vmax #0009}
-#cam p{position:absolute;top:7%;left:0;right:0;text-align:center;padding:0 24px}#cam button{position:absolute;bottom:6%;left:0;right:0;margin:auto;width:130px;height:50px;border-radius:14px;background:var(--key)}
-#room{height:100%;display:flex;flex-direction:column}
-#mid{position:relative;flex:1;min-height:0;overflow:hidden}#stage{position:absolute;inset:0;overflow:hidden;direction:ltr;touch-action:none;background:#080d0f}
-#view{position:absolute;left:0;top:0;transform-origin:0 0;object-fit:fill;pointer-events:none}
-#arrow{position:absolute;left:0;top:0;width:20px;height:27px;pointer-events:none;will-change:transform;filter:drop-shadow(0 1px 2px #0008)}
-#note{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:84%;padding:14px 22px;border-radius:14px;background:#1a272bf2;direction:rtl;text-align:center}
-#note button{display:block;margin:10px auto 0;padding:10px 22px;border-radius:10px;background:var(--lamp);color:var(--on);font-weight:700}
-#bar,#keys{display:flex;gap:6px;padding:6px 8px;background:var(--panel);align-items:center;overflow-x:auto;scrollbar-width:none}#keys{padding-bottom:0}#bar::-webkit-scrollbar,#keys::-webkit-scrollbar{display:none}
-#bar button,#keys button{flex:none;min-width:44px;height:44px;padding:0 12px;border-radius:10px;background:var(--key);white-space:nowrap}#ping{flex:1;text-align:center;color:var(--dim);font-size:14px;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:520px){#ping{display:none}#bar{gap:4px;padding:6px;justify-content:space-between}#bar button{padding:0 7px;font-size:15px}}@media(max-width:400px){#bar{gap:3px;padding:6px 4px}#bar button{padding:0 5px;font-size:14px;min-width:0}}
-button.on{background:var(--lamp)!important;color:var(--on)!important}#keys i{flex:none;width:1px;height:26px;background:#3a4f55}
-#fab{position:absolute;width:48px;height:48px;border-radius:50%;background:#1a272bb0;display:grid;place-items:center;touch-action:none}
-#xfer{position:absolute;top:10px;left:0;right:0;margin:auto;width:min(420px,92%);display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:14px;background:#1a272bf2}#xname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#xbar{width:90px;height:8px;accent-color:var(--lamp)}#xstop{padding:6px 12px;border-radius:9px;background:var(--key)}
-#sheet,#guide{position:absolute;inset:0;background:#000a;display:flex}#card{margin:auto auto 0;width:min(760px,100%);max-height:100%;overflow:auto;background:var(--panel);border-radius:20px 20px 0 0;padding:18px 18px 22px;display:grid;gap:18px}
-#card h2{font-size:15px;color:var(--dim);font-weight:500;margin-bottom:8px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}.g button,#help{min-height:50px;padding:8px 10px;border-radius:12px;background:var(--key);line-height:1.35}#help{width:100%}
-#speedrow{display:flex;gap:14px;align-items:center;margin-top:14px}#speed{flex:1;height:36px;accent-color:var(--lamp)}#speedv{min-width:2.6em;direction:ltr;font-variant-numeric:tabular-nums}#pwarn{color:var(--lamp);margin-top:6px}
-#guide>div{margin:auto;width:min(460px,92%);max-height:96%;overflow:auto;background:var(--panel);border-radius:20px;padding:22px}#guide dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:14px 0 18px}#guide dt{color:var(--lamp);font-weight:600}#guide dd{margin:0}@media(orientation:landscape){#guide>div{width:min(700px,94%);padding:16px 22px}#guide dl{grid-template-columns:auto 1fr auto 1fr;margin:8px 0 14px}}#gok{width:100%;height:50px;border-radius:14px;background:var(--lamp);color:var(--on);font-weight:700}
-#pad{position:absolute;inset:0;direction:ltr;touch-action:none}#look{position:absolute;inset:0}#pad button{border-radius:50%;background:#26363ba8;border:1px solid #ffffff38;width:58px;height:58px;touch-action:none;font-size:15px}#pad button.hit{background:var(--lamp);color:var(--on)}
-#tops{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;pointer-events:none}#tops button{pointer-events:auto;width:auto;min-width:44px;height:40px;padding:0 12px;border-radius:12px}
-#stick{position:absolute;left:26px;bottom:22px;width:140px;height:140px;border-radius:50%;background:#26363b80;border:1px solid #ffffff38}#stick b{position:absolute;left:41px;top:41px;width:58px;height:58px;border-radius:50%;background:#edf3f1b0;pointer-events:none}
-#acts{position:absolute;right:16px;bottom:16px;display:grid;grid-template-columns:repeat(4,58px);gap:8px;justify-items:center;align-items:center;pointer-events:none}#acts button{pointer-events:auto}#acts .big{width:80px;height:80px;background:#ffc45c70;grid-area:2/4/4/5}#acts [data-g=k32]{grid-area:3/3}
-@media(max-width:560px){#acts{grid-template-columns:repeat(3,54px)}#acts button{width:54px;height:54px}#acts .big{width:70px;height:70px;grid-area:auto}#acts [data-g=k32]{grid-area:auto}#stick{left:12px;width:120px;height:120px}#stick b{left:31px;top:31px}}
-#helper{height:100%;background:#000;padding:32px 24px;display:flex;flex-direction:column;gap:14px;justify-content:center;max-width:480px;margin:auto}#helper p{color:var(--dim)}#nohelp,#behelper{min-height:50px;border-radius:14px;background:var(--panel)}
-#typer{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;resize:none}
-</style></head><body>
-<main id="home"><h1>كمبيوتر البيت في إيدك</h1><p id="tip"></p><div id="pcs" style="display:grid;gap:10px"></div><div id="msg" role="status"></div><form id="typed"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" aria-label="الكود"><button>اربط</button></form><button id="behelper" hidden>خلّي الجهاز ده يشغّل الكمبيوتر وهو مقفول</button><button id="scan">صوّر الكود</button></main>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: 'self';media-src blob: mediastream:;style-src 'self' 'unsafe-inline';connect-src wss: ws:">
+<title>ريموت البيت</title><link rel="stylesheet" href="style.css"></head><body>
+
+<main id="home">
+  <div id="pcs"></div>
+  <div id="link">
+    <p id="msg" role="status"></p>
+    <button id="scan" data-i="qr"><span>صوّر الكود</span></button>
+    <form id="typed"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="أو اكتب الكود" aria-label="الكود"><button>اربط</button></form>
+    <button id="behelper" hidden>خلّي الجهاز ده يشغّل الكمبيوتر وهو مقفول</button>
+  </div>
+</main>
+
 <div id="cam" hidden><video id="eye" autoplay playsinline muted></video><div id="frame"></div><p>وجّه الموبايل على الكود اللي على شاشة الكمبيوتر</p><button id="nocam">رجوع</button></div>
 <div id="helper" hidden><h1>الجهاز ده بيشغّل الكمبيوتر</h1><p>سيبه مفتوح كده، على الشاحن وعلى واي فاي البيت.</p><p id="helplog" role="status"></p><button id="nohelp">وقف المساعدة</button></div>
-<div id="room" hidden><div id="mid"><div id="stage" tabindex="0"><video id="view" autoplay playsinline></video>
-<svg id="arrow" viewBox="0 0 22 30"><path d="M2 2v21l5.4-4.8 3.6 8.6 4-1.7-3.6-8.4 7.4-.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
-<textarea id="typer" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="الكتابة على الكمبيوتر"></textarea></div>
-<div id="pad" hidden><div id="look"></div><div id="stick"><b></b></div>
-<div id="tops"><button data-g="k27">Esc</button><button data-g="k9">Tab</button><button data-g="k49">1</button><button data-g="k50">2</button><button data-g="k51">3</button><button data-g="k52">4</button><button data-g="k13">Enter</button><button id="wasd">WASD</button><button id="nogame">رجوع للماوس</button></div>
-<div id="acts"><button data-g="k81">Q</button><button data-g="k69">E</button><button data-g="k82">R</button><button data-g="k70">F</button><button data-g="k160">Shift</button><button data-g="k162">Ctrl</button><button data-g="b2">تصويب</button><button data-g="k32">نط</button><button data-g="b0" class="big">ضرب</button></div></div>
-<div id="note" role="status" hidden></div>
-<div id="xfer" role="status" hidden><span id="xname"></span><progress id="xbar" max="1"></progress><button id="xstop">الغي</button></div>
-<button id="fab" aria-label="اظهر الشريط" hidden><svg viewBox="0 0 24 24" width="24" height="24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-<div id="sheet" hidden><div id="card">
-<section><h2>ملفات ونسخ</h2><div class="g"><button id="up">ابعت ملف للكمبيوتر</button><button id="get">هات ملف من الكمبيوتر</button><button id="clip"></button></div></section>
-<section><h2>التحكم</h2><div class="g"><button id="touch"></button><button id="drag">سحب وتحديد</button><button data-combo="91,68">سطح المكتب</button><button data-combo="18,9">بدّل البرامج</button><button data-combo="18,115">اقفل النافذة</button><button data-combo="18,16">غيّر اللغة</button><button data-combo="17,16,27">Task Manager</button><button id="winkey">زرار Win</button></div>
-<label id="speedrow">سرعة السهم<input id="speed" type="range" min="0.4" max="3" step="0.1"><output id="speedv"></output></label></section>
-<section><h2>الصورة والصوت</h2><div class="g"><button id="qual">الجودة: تلقائي</button><button id="snd">الصوت شغال</button><button id="mon" hidden>الشاشة التانية</button><button id="full" hidden>ملء الشاشة</button></div></section>
-<section><h2>الطاقة</h2><div class="g"><button data-power="lock">قفل الشاشة</button><button data-power="sleep">سليب</button><button data-power="restart">ريستارت</button><button data-power="shutdown">إطفاء</button></div><p id="pwarn" role="status"></p></section>
-<section><button id="help">اشرحلي الحركات</button></section></div></div>
-<div id="guide" hidden><div><h2 id="gtitle"></h2><dl id="glist"></dl><button id="gok">تمام، فهمت</button></div></div></div>
-<div id="keys" hidden><button data-mod="17">Ctrl</button><button data-mod="16">Shift</button><button data-mod="18">Alt</button><button data-mod="91">Win</button><i></i><button data-key="27">Esc</button><button data-key="9">Tab</button><button data-key="13">Enter</button><button data-key="46">Del</button><button data-key="39" aria-label="سهم يمين">→</button><button data-key="38" aria-label="سهم فوق">↑</button><button data-key="40" aria-label="سهم تحت">↓</button><button data-key="37" aria-label="سهم شمال">←</button></div>
-<div id="bar"><button id="kbd">الكيبورد</button><button id="right">كليك يمين</button><button id="game">ألعاب</button><button id="menu" aria-expanded="false">القايمة</button><button id="hide">إخفاء</button><span id="ping"></span><button id="out">خروج</button></div></div>
+
+<div id="room" hidden>
+  <nav id="r1" aria-label="أدوات التحكم"><button id="kbd" data-i="keyboard"><span>كيبورد</span></button><button id="right" data-i="right"><span>كليك يمين</span></button><button id="drag" data-i="drag" aria-pressed="false"><span>سحب</span></button><button id="game" data-i="game"><span>ألعاب</span></button></nav>
+  <div id="mid">
+    <div id="stage" tabindex="0"><video id="view" autoplay playsinline></video>
+      <svg id="arrow" viewBox="0 0 22 30"><path d="M2 2v21l5.4-4.8 3.6 8.6 4-1.7-3.6-8.4 7.4-.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      <textarea id="typer" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="الكتابة على الكمبيوتر"></textarea></div>
+    <div id="note" role="status" hidden></div>
+    <div id="xfer" role="status" hidden><span id="xname"></span><progress id="xbar" max="1"></progress><button id="xstop">الغي</button></div>
+    <button id="fab" data-i="menu" aria-label="اظهر الأدوات"></button>
+  </div>
+  <div id="tpad"><div id="surface"><span>لوحة اللمس</span></div><div id="strip" aria-hidden="true"></div><button id="lb" data-i="left" aria-label="كليك شمال"></button><button id="rb" data-i="right" aria-label="كليك يمين"></button></div>
+  <nav id="r2" aria-label="البرنامج"><button id="menu" data-i="menu" aria-expanded="false"><span>القايمة</span></button><button id="full" data-i="full" hidden><span>ملء الشاشة</span></button><button id="hide" data-i="hide"><span>إخفاء</span></button><button id="out" data-i="exit"><span>خروج</span></button><output id="ping"></output></nav>
+  <div id="keys"><button id="nokbd" data-i="done" aria-label="اقفل الكيبورد"></button><button data-mod="17">Ctrl</button><button data-mod="16">Shift</button><button data-mod="18">Alt</button><button data-mod="91">Win</button><i></i><button data-key="27">Esc</button><button data-key="9">Tab</button><button data-key="13">Enter</button><button data-key="46">Del</button><button data-key="37" aria-label="سهم شمال">←</button><button data-key="38" aria-label="سهم فوق">↑</button><button data-key="40" aria-label="سهم تحت">↓</button><button data-key="39" aria-label="سهم يمين">→</button></div>
+
+  <div id="sheet" hidden><div id="card">
+    <div class="duo"><button id="up" data-i="up"><span>ابعت ملف للكمبيوتر</span></button><button id="get" data-i="down"><span>هات ملف من الكمبيوتر</span></button></div>
+    <div class="tiles"><button data-combo="91,68" data-i="desk"><span>سطح المكتب</span></button><button data-combo="18,9" data-i="switch"><span>بدّل البرامج</span></button><button data-combo="18,115" data-i="close"><span>اقفل النافذة</span></button><button data-combo="18,16" data-i="lang"><span>غيّر اللغة</span></button><button data-combo="17,16,27" data-i="task"><span>Task Manager</span></button><button id="winkey" data-i="win"><span>Win</span></button><button id="mon" data-i="screens" hidden><span>الشاشة التانية</span></button></div>
+    <div class="rows">
+      <div id="touchrow"><span>اللمس على الصورة</span><div class="seg" id="touch"><button data-v="pad">زي الماوس</button><button data-v="direct">مكان الصباع</button></div></div>
+      <label id="speedrow"><span>سرعة السهم</span><input id="speed" type="range" min="0.4" max="3" step="0.1"><output id="speedv"></output></label>
+      <div><span>الصورة</span><div class="seg" id="qual"><button data-v="auto">تلقائي</button><button data-v="fast">أسرع</button><button data-v="sharp">أوضح</button></div></div>
+      <button id="snd" role="switch" aria-checked="true"><span>صوت الكمبيوتر</span><b></b></button>
+      <button id="clip" role="switch"><span>نسخ ولصق مشترك</span><b></b></button>
+    </div>
+    <div id="pow"><button data-power="lock" data-i="lock"><span>قفل</span></button><button data-power="sleep" data-i="sleep"><span>سليب</span></button><button data-power="restart" data-i="restart"><span>ريستارت</span></button><button data-power="shutdown" data-i="power"><span>إطفاء</span></button><p id="pwarn" role="status"></p></div>
+    <button id="help">اشرحلي الحركات</button>
+  </div></div>
+
+  <div id="pad" hidden><div id="look"></div><div id="stick"><b></b></div>
+    <div id="tops"><button data-g="k27">Esc</button><button data-g="k9">Tab</button><button data-g="k49">1</button><button data-g="k50">2</button><button data-g="k51">3</button><button data-g="k52">4</button><button data-g="k13">Enter</button><button id="wasd"></button><button id="nogame" data-i="mouse" aria-label="رجوع للماوس"></button></div>
+    <div id="acts"><button data-g="k81">Q</button><button data-g="k69">E</button><button data-g="k82">R</button><button data-g="k70">F</button><button data-g="k160">Shift</button><button data-g="k162">Ctrl</button><button data-g="b2" data-i="aim" aria-label="تصويب"></button><button data-g="k32" data-i="jump" aria-label="نط"></button><button data-g="b0" data-i="fire" class="big" aria-label="ضرب"></button></div></div>
+  <div id="guide" hidden><div><h2 id="gtitle"></h2><ul id="glist"></ul><button id="gok">تمام، فهمت</button></div></div>
+</div>
 <input id="file" type="file" multiple hidden>
-<script src="mqtt.min.js"></script><script src="jsQR.js"></script><script src="signal.js"></script><script src="app.js"></script></body></html>
+<script src="icons.js"></script><script src="mqtt.min.js"></script><script src="jsQR.js"></script><script src="signal.js"></script><script src="app.js"></script></body></html>

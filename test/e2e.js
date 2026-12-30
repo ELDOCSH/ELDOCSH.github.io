@@ -5,11 +5,11 @@ const until=async(f,ms=15000)=>{const e=Date.now()+ms;for(;;){try{const v=await 
 (async()=>{
  const A=require('aedes');const br=A.Aedes.createBroker?await A.Aedes.createBroker():new A.Aedes();
  const wire=[];br.on('publish',p=>{if(p.topic.startsWith('rb1'))wire.push(p.payload.toString())});
- const srv=http.createServer((q,r)=>{const[,d,f]=q.url.split('?')[0].split('/');const p=path.join(__dirname,'..',d==='w'?'windows':'client',path.basename(f||''));if(!fs.existsSync(p)){r.writeHead(404);return r.end()}
-  r.setHeader('content-type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'image/png');r.end(fs.readFileSync(p))});
+ const srv=http.createServer((q,r)=>{const[,d,f]=q.url.split('?')[0].split('/');const p=path.join(__dirname,'..',d==='w'?'windows':'client',(q.url.includes('/w/client/')?'client/':'')+path.basename(q.url.split('?')[0]));if(!fs.existsSync(p)){r.writeHead(404);return r.end()}
+  r.setHeader('content-type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.woff2':'font/woff2'})[path.extname(p)]||'image/png');r.end(fs.readFileSync(p))});
  new WebSocketServer({server:srv,handleProtocols:()=>'mqtt'}).on('connection',w=>br.handle(createWebSocketStream(w)));
  await new Promise(r=>srv.listen(8099,r));
- const Module=require('module'),ol=Module._load;let board='';const T0=fs.mkdtempSync(require('os').tmpdir()+'/rb');Module._load=(r,...a)=>r==='electron'?{app:{getPath:()=>T0},clipboard:{readText:()=>board,writeText:s=>{board=s},has:()=>false}}:ol(r,...a);
+ const Module=require('module'),ol=Module._load;let board='';const T0=fs.mkdtempSync(require('os').tmpdir()+'/rb');Module._load=(r,...a)=>r==='electron'?{app:{getPath:()=>T0},clipboard:{readText:()=>board,writeText:s=>{board=s},has:()=>false,readBuffer:()=>Buffer.alloc(0)}}:ol(r,...a);
  const X=require('../windows/extras');const big=require('crypto').randomBytes(3_000_000);fs.writeFileSync(T0+'/src.bin',big);let power=[];
  const init="window.RB_BROKERS=['ws://localhost:8099/mqtt'];window.RB_STUN=[];";
  // real input encoder with a recording SendInput
@@ -53,35 +53,40 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  msgs.length=0;await T('touchStart',[[300,150],[380,150]]);await T('touchEnd',[]);await wait(400);ok(msgs.filter(m=>m.t==='b'&&m.b===2).length===2,'two-finger tap = right click');
  msgs.length=0;await T('touchStart',[[300,200],[380,200]]);for(let i=1;i<10;i++)await T('touchMove',[[300,200-i*8],[380,200-i*8]]);await T('touchEnd',[]);await wait(300);ok(msgs.some(m=>m.t==='w'&&m.dy>0)&&!msgs.some(m=>m.t==='b'),'two fingers scroll');
  await T('touchStart',[[300,150],[380,150]]);for(let i=1;i<10;i++)await T('touchMove',[[300-i*8,150],[380+i*8,150]]);await T('touchEnd',[]);ok(await p.evaluate(()=>zoom>1.5),'pinch zooms');await p.evaluate(()=>{zoom=1;draw()});
- msgs.length=0;await p.tap('#kbd');await p.keyboard.type('اهلا hi');await wait(300);ok(msgs.filter(m=>m.t==='x').map(m=>m.s).join('')==='اهلا hi','Arabic and English typing');
+ msgs.length=0;await p.tap('#kbd');await wait(150);await p.keyboard.type('اهلا hi');await wait(300);ok(msgs.filter(m=>m.t==='x').map(m=>m.s).join('')==='اهلا hi','Arabic and English typing');
  msgs.length=0;await p.keyboard.press('Backspace');await wait(200);ok(msgs.some(m=>m.t==='k'&&m.c===8),'backspace');
  msgs.length=0;await p.tap('[data-mod="17"]');await p.keyboard.type('c');await wait(300);ok(msgs.filter(m=>m.t==='k').map(m=>m.c+':'+m.d).join()==='17:1,67:1,67:0,17:0','Ctrl+C');
  await host.evaluate(()=>setLock(true));ok(await until(()=>p.evaluate(()=>note.textContent.includes('القفل'))),'lock screen notice');await host.evaluate(()=>setLock(false));
  // --- 1.1
+ await p.tap('#nokbd');{const L=p.viewportSize();await p.setViewportSize({width:412,height:839});await wait(500);await p.screenshot({path:S+'/u-tpad.png'});
+ const s=await p.locator('#surface').boundingBox();msgs.length=0;await T('touchStart',[[s.x+80,s.y+80]]);for(let i=1;i<8;i++)await T('touchMove',[[s.x+80+i*9,s.y+80]]);await T('touchEnd',[]);await wait(200);ok(msgs.some(m=>m.t==='m')&&!msgs.some(m=>m.t==='b'),'trackpad surface moves');
+ msgs.length=0;const l=await p.locator('#lb').boundingBox();await T('touchStart',[[l.x+40,l.y+30]]);await wait(100);await T('touchEnd',[]);await wait(100);ok(msgs.filter(m=>m.t==='b').map(m=>m.b+':'+m.d).join()==='0:1,0:0','trackpad left button');
+ const w=await p.locator('#strip').boundingBox();msgs.length=0;await T('touchStart',[[w.x+20,w.y+20]]);await T('touchMove',[[w.x+20,w.y+90]]);await T('touchEnd',[]);await wait(100);ok(msgs.some(m=>m.t==='w'),'scroll strip');await wait(700);
+ await p.evaluate(()=>{window.EV=[];for(const t of ['pointerdown','pointerup','pointercancel','click'])addEventListener(t,e=>EV.push(t+':'+(e.target.id||e.target.tagName)+':'+Math.round(e.timeStamp)),true)});await p.tap('#menu');await wait(300);console.log('EV',await p.evaluate(()=>EV.join()+' '+$('sheet').hidden));if(await p.evaluate(()=>$('sheet').hidden))await p.tap('#menu');await wait(300);console.log('EV2',await p.evaluate(()=>EV.join()));await p.screenshot({path:S+'/u-portrait.png'});await p.evaluate(()=>sheet(false));await p.evaluate(()=>guide());await wait(200);await p.screenshot({path:S+'/u-guidep.png'});await p.tap('#gok');await p.setViewportSize(L);await wait(400)}
  const ck=(m)=>msgs.filter(x=>x.t===m);
  await p.tap('#menu');await wait(300);await p.screenshot({path:S+'/u-menu.png'});
- ok(await p.evaluate(()=>{const c=$('card');return c.scrollWidth<=c.clientWidth}),'menu fits');
+ ok(await p.evaluate(()=>{const c=$('card');return c.scrollWidth<=c.clientWidth}),'menu fits');await p.evaluate(()=>$('card').scrollTo(0,230));await wait(150);await p.screenshot({path:S+'/u-menu2.png'});
  await p.evaluate(()=>{$('speed').value=2;$('speed').dispatchEvent(new Event('input'))});ok(await p.evaluate(()=>set.speed===2&&JSON.parse(localStorage.set).speed===2),'speed saved');
  const swipe=async()=>{await p.evaluate(()=>moveTo(.2,.5));await T('touchStart',[[300,150]]);for(let i=1;i<10;i++)await T('touchMove',[[300+i*8,150]]);await T('touchEnd',[]);return p.evaluate(()=>cx-.2)};
  await p.evaluate(()=>sheet(false));const fast=await swipe();await p.evaluate(()=>{set.speed=1});const slow=await swipe();ok(fast/slow>1.8,'speed doubles movement '+(fast/slow).toFixed(2));
- await wait(700);await p.tap('#menu');await p.tap('#touch');await p.evaluate(()=>sheet(false));
+ await wait(700);await p.tap('#menu');await p.tap('#touch [data-v=direct]');await p.evaluate(()=>sheet(false));
  const B=await p.evaluate(()=>{const r=video.getBoundingClientRect();return[r.left,r.top,r.width,r.height]});const pt=(x,y)=>[B[0]+B[2]*x,B[1]+B[3]*y];
  msgs.length=0;await T('touchStart',[pt(.7,.3)]);await T('touchEnd',[]);await wait(300);ok(ck('b').length===2&&Math.abs(ck('b')[0].x-.7)<.01&&Math.abs(ck('b')[0].y-.3)<.01,'direct touch clicks under the finger');
  msgs.length=0;await wait(500);await T('touchStart',[pt(.4,.4)]);await wait(520);await T('touchEnd',[]);await wait(200);ok(ck('b').map(m=>m.b+':'+m.d).join()==='2:1,2:0','direct: long press = right click');
  msgs.length=0;await T('touchStart',[pt(.4,.4)]);await wait(520);for(let i=1;i<6;i++)await T('touchMove',[pt(.4+i*.04,.4)]);await T('touchEnd',[]);await wait(200);ok(ck('b').map(m=>m.b+':'+m.d).join()==='0:1,0:0'&&Math.abs(ck('b')[1].x-.6)<.01,'direct: hold and drag');
  msgs.length=0;await T('touchStart',[pt(.4,.6)]);for(let i=1;i<6;i++)await T('touchMove',[pt(.4,.6-i*.05)]);await T('touchEnd',[]);await wait(200);ok(ck('w').length&&!ck('b').length,'direct: swipe scrolls');
  msgs.length=0;for(let i=0;i<2;i++){await T('touchStart',[pt(.5+i*.01,.5)]);await T('touchEnd',[]);await wait(60)}await wait(200);ok(new Set(ck('b').map(m=>m.x)).size===1&&ck('b').length===4,'direct: double tap same spot');
- await p.evaluate(()=>$('touch').onclick());
+ await p.evaluate(()=>$('touch').querySelector('[data-v=pad]').click());
  // hide / show bar
- await p.tap('#hide');ok(await p.evaluate(()=>$('bar').hidden&&!$('fab').hidden),'bar hides');await wait(300);await p.screenshot({path:S+'/u-hidden.png'});await p.tap('#fab');ok(await p.evaluate(()=>!$('bar').hidden&&$('fab').hidden),'bar returns');
- await p.tap('#kbd');await wait(200);ok(await p.evaluate(()=>!$('keys').hidden),'key row with keyboard');await p.screenshot({path:S+'/u-keys.png'});await p.tap('#kbd');
+ await p.tap('#hide');ok(await p.evaluate(()=>!$('r1').offsetWidth&&!!$('fab').offsetWidth),'bar hides');await wait(300);await p.screenshot({path:S+'/u-hidden.png'});await p.tap('#fab');ok(await p.evaluate(()=>!!$('r1').offsetWidth&&!$('fab').offsetWidth),'bar returns');
+ await p.tap('#kbd');await wait(200);ok(await p.evaluate(()=>!!$('keys').offsetWidth),'key row with keyboard');await p.screenshot({path:S+'/u-keys.png'});await p.tap('#nokbd');
  // games
  await p.tap('#game');await wait(300);await p.screenshot({path:S+'/u-game.png'});msgs.length=0;raw.length=0;
  const sb=await p.locator('#stick').boundingBox(),sx=sb.x+sb.width/2,sy=sb.y+sb.height/2;await T('touchStart',[[sx,sy]]);await T('touchMove',[[sx,sy-50]]);await wait(100);
  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:sx,y:sy-50,id:0},{x:430,y:150,id:1}]});for(let i=1;i<6;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:sx,y:sy-50,id:0},{x:430+i*10,y:150,id:1}]});await wait(200);
  ok(ck('k').some(m=>m.c===87&&m.d===1)&&ck('r').reduce((a,m)=>a+m.dx,0)>80,'game: walk and look together');ok(raw.some(b=>b.readUInt32LE(0)===0&&b.readUInt32LE(20)===1&&b.readInt32LE(8)>0),'game: relative mouse input');
  await T('touchEnd',[]);await wait(200);ok(ck('k').some(m=>m.c===87&&m.d===0),'game: stick release');
- msgs.length=0;await p.tap('.big');await wait(200);ok(ck('b').map(m=>m.d).join()==='1,0','game: fire');await p.tap('#nogame');ok(await p.evaluate(()=>$('pad').hidden&&!$('bar').hidden),'game exit');
+ msgs.length=0;await p.tap('.big');await wait(200);ok(ck('b').map(m=>m.d).join()==='1,0','game: fire');await p.tap('#nogame');ok(await p.evaluate(()=>$('pad').hidden&&!!$('r1').offsetWidth),'game exit');
  // clipboard
  await p.evaluate(()=>{window.Native={name:()=>'x',clipGet:()=>window.CB||null,clipSet:s=>{window.CB=s}};CB='من الموبايل';clipChanged()});ok(await until(()=>board==='من الموبايل'),'copy on phone -> PC');
  await host.evaluate(()=>pcClip('from pc'));ok(await until(()=>p.evaluate(()=>CB==='from pc')),'copy on PC -> phone');await p.evaluate(()=>{$('clip').onclick();CB='secret';clipChanged()});await wait(300);await host.evaluate(()=>pcClip('nope'));await wait(300);ok(board!=='secret'&&await p.evaluate(()=>CB==='secret'),'clipboard off means off');await p.evaluate(()=>{$('clip').onclick();delete window.Native});
@@ -103,7 +108,7 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  ok(raw.some(b=>b.readUInt32LE(0)===1&&b.readUInt16LE(8)===17&&b.readUInt32LE(12)===2)||await until(()=>raw.some(b=>b.readUInt32LE(0)===1&&b.readUInt16LE(8)===17&&b.readUInt32LE(12)===2),1000),'stuck key released on drop');
  ok(await until(()=>p.evaluate(()=>live&&pc?.connectionState==='connected')),'timing '+await p.evaluate(()=>L.join())+' auto reconnect in '+(Date.now()-t1)+' ms');
  // reopen app without scanning
- await p.reload();await p.tap('.pc button');ok(await until(()=>p.evaluate(()=>live&&video.videoWidth>0)),'reopen without a scan');
+ await p.reload();await p.tap('.pc .set');ok(await until(()=>p.evaluate(()=>live&&video.videoWidth>0)),'reopen without a scan');
  // laptop: types the short code, real mouse and keyboard
  const shortc=await host.evaluate(()=>document.getElementById('code').textContent);
  const cl=await b2.newContext({viewport:{width:1180,height:760}});const L=await cl.newPage();L.on('pageerror',e=>console.log('LAPERR',e.message));await L.addInitScript(init);await L.goto('http://localhost:8099/c/index.html?name=LAPTOP');await L.screenshot({path:S+'/laphome.png'});await L.evaluate(()=>{set.seen=true});
@@ -121,6 +126,6 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  await x.evaluate(c=>{leave();const a=c.split('.');a[3]=rand(32);scanned(a.join('.'))},code);await wait(4000);ok(!await x.evaluate(()=>live),'wrong key refused');
  await host.evaluate(()=>document.querySelectorAll('#list button').forEach(b=>b.click()));await wait(5000);await p.evaluate(()=>enter(pcs()[0]));await wait(5000);ok(!await p.evaluate(()=>live),'deleted phone locked out');
  ok(wire.length&&!wire.some(w=>/fingerprint|candidate|hello/.test(w)),'relay sees only encrypted data');
- await p.evaluate(()=>leave());await wait(200);await p.setViewportSize({width:412,height:839});await p.screenshot({path:S+'/u-home.png'});await p.evaluate(()=>enter(pcinfo));await p.evaluate(()=>{note.hidden=true;sheet(true)});await wait(200);await p.screenshot({path:S+'/u-portrait.png'});for(const w of [360,412]){await p.setViewportSize({width:w,height:780});ok(await p.evaluate(()=>{const b=$('bar');return b.scrollWidth<=b.clientWidth}),'bar fits at '+w)}
+ await p.evaluate(()=>leave());await wait(200);await p.setViewportSize({width:412,height:839});await p.screenshot({path:S+'/u-home.png'});await p.evaluate(()=>enter(pcinfo));await p.evaluate(()=>{note.hidden=true;pc=null});for(const w of [360,412]){await p.setViewportSize({width:w,height:780});ok(await p.evaluate(()=>{return [...document.querySelectorAll('nav button')].every(b=>{const r=b.getBoundingClientRect(),s=b.querySelector('span').getBoundingClientRect();return !r.width||r.left>=0&&r.right<=innerWidth&&s.width<=r.width+1})}),'bar fits at '+w)}
  process.exit();
 })().catch(e=>{console.log('CRASH',e);process.exit(1)});

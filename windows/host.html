@@ -1,24 +1,24 @@
 <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: 'self';style-src 'unsafe-inline';connect-src wss: ws:">
-<title>ريموت البيت</title><style>
-*{box-sizing:border-box;margin:0}body{background:#10191c;color:#edf3f1;font:16px/1.7 "Segoe UI",Tahoma,sans-serif;padding:30px 32px;user-select:none}
-h1{font-size:27px;line-height:1.35}p{color:#b5c5c5}[hidden]{display:none!important}
-#qr{display:block;width:290px;height:290px;margin:20px auto;border-radius:16px;background:#fff}
-#other{margin-top:14px;width:100%;padding:10px}#codeline{text-align:center;margin-bottom:8px}#code{display:block;font:600 22px Consolas,monospace;color:#ffc45c;direction:ltr;user-select:text}#net{text-align:center}#net.ok{color:#8fdcb0}
-#live{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#ffc45c;color:#241a05;border-radius:12px;padding:10px 16px;margin-bottom:18px;font-weight:600}
-button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:6px 16px;background:#26363b;color:inherit;cursor:pointer}#live button{background:#241a05;color:#ffc45c}
-section,details{margin-top:24px;border-top:1px solid #26363b;padding-top:16px}h2,summary{font-size:17px;font-weight:600}summary{cursor:pointer}
-ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;align-items:center;padding:7px 0}
-label{display:flex;gap:10px;align-items:center;cursor:pointer}input[type=checkbox]{width:20px;height:20px;accent-color:#ffc45c}
-form{display:grid;gap:8px;margin-top:10px}form input{font:inherit;color:inherit;background:#1a272b;border:1px solid #3a4f55;border-radius:9px;padding:7px 12px;direction:ltr}
-:focus-visible{outline:2px solid #ffc45c;outline-offset:2px}</style></head><body>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: 'self';style-src 'self' 'unsafe-inline';connect-src wss: ws:">
+<title>ريموت البيت</title><link rel="stylesheet" href="client/style.css"><style>
+html,body{overflow:auto;background:var(--mango);color:var(--plum)}body{padding:20px 24px 28px;user-select:none}
+#live{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--plum);color:var(--ink);border-radius:18px;padding:12px 12px 12px 18px;margin-bottom:16px;font-weight:600}#live button{min-height:40px;padding:0 20px;border-radius:12px;background:var(--hot);color:var(--deep);font-weight:700}
+#set{background:var(--plum);color:var(--ink);border-radius:26px;padding:22px 22px 18px;text-align:center}#set h1{font-size:23px;font-weight:700;line-height:1.35}#qr{display:block;width:230px;height:230px;margin:16px auto 14px;border-radius:14px;background:#fff}
+#set p{color:var(--dim);font-size:14px}#code{display:block;font-weight:700;font-size:25px;color:var(--mango);direction:ltr;letter-spacing:.05em;user-select:text;line-height:1.5}
+#foot{width:34%;height:26px;margin:auto;background:var(--plum);clip-path:polygon(24% 0,76% 0,84% 78%,100% 78%,100% 100%,0 100%,0 78%,16% 78%)}
+#net{text-align:center;font-weight:600;margin:10px 0 14px}#other{display:flex;justify-content:center;align-items:center;gap:12px;width:100%;min-height:56px;border:2px solid var(--plum);border-radius:18px;font-weight:700}
+.rows{margin-top:18px}.rows>*,.rows>*:last-child{border-color:#2a133138}.rows label{cursor:pointer}#auto{appearance:none;width:50px;height:30px;border-radius:99px;background:#2a133155;position:relative;cursor:pointer}#auto::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:inset-inline-start .15s}#auto:checked{background:var(--plum)}#auto:checked::after{inset-inline-start:24px;background:var(--mango)}
+#devs{display:block;padding:14px 0}#devs h2,summary{font-size:15px;font-weight:600}#list{list-style:none;padding:0}#list li{display:flex;justify-content:space-between;align-items:center;min-height:44px}#list button{text-decoration:underline;text-underline-offset:4px;font-weight:500;min-height:40px}
+details{display:block!important;padding:0}summary{cursor:pointer;list-style:none;min-height:58px;display:flex;align-items:center;justify-content:space-between}summary::-webkit-details-marker{display:none}summary::after{content:"";width:9px;height:9px;border:solid var(--plum);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin-inline:8px;flex:none}details[open] summary::after{transform:rotate(225deg)}
+details p{font-size:14px;margin-bottom:10px}details button{min-height:46px;padding:0 18px;border-radius:14px;background:var(--plum);color:var(--ink);font-weight:600;margin-bottom:8px}details form{display:grid;gap:8px;padding-bottom:12px}details input{height:46px;border:2px solid var(--plum);border-radius:12px;background:none;padding:0 14px;direction:ltr}details input::placeholder{color:#6d3b12}[role=status]:empty{display:none}
+:focus-visible{outline-color:var(--plum)}</style></head><body>
 <div id="live" hidden><span id="who"></span><button id="stop">اقفله</button></div>
-<h1>صوّر الكود من الموبايل</h1><p>افتح «ريموت البيت» على الموبايل ودوس «صوّر الكود». مرة واحدة بس، وبعدها يفتح على طول.</p>
-<button id="other">اتحكم في كمبيوتر تاني من هنا</button><img id="qr" alt="كود الربط"><p id="codeline">من لاب؟ اكتب الكود ده فيه: <b id="code"></b></p><p id="net">بحاول أوصل للنت…</p>
-<section><label><input type="checkbox" id="auto">يشتغل لوحده مع الويندوز</label></section>
-<section id="devs" hidden><h2>الموبايلات المربوطة</h2><ul id="list"></ul></section>
-<details><summary>تشغيل الكمبيوتر وهو مقفول أو سليب</summary><p>محتاج كابل نت، وجهاز تاني شغال في البيت على نفس الراوتر (موبايل قديم أو لاب) عليه «ريموت البيت».</p>
-<p><button id="wakeset">جهّز الويندوز</button> <button id="nolock">ما يطلبش باسورد بعد السليب</button></p><p id="wakemsg" role="status"></p><p>وفعّل Wake on LAN من إعدادات BIOS. زرار الباسورد بيخلّي أي حد قدام الجهاز يفتحه لما يصحى.</p></details>
-<details><summary>لو الموبايل مش بيوصل على نت الشريحة</summary><p>بعض الشبكات بتمنع الاتصال المباشر. اعمل TURN key من حساب Cloudflare (قسم Realtime) وحطه هنا.</p>
-<form id="turn"><input id="turnid" placeholder="Turn Token ID" aria-label="Turn Token ID"><input id="turntok" type="password" placeholder="API Token" aria-label="API Token"><button>احفظ وجرّب</button><p id="turnmsg" role="status"></p></form></details>
-<script src="mqtt.min.js"></script><script src="signal.js"></script><script src="host.js"></script></body></html>
+<div id="set"><h1>صوّر الكود من الموبايل</h1><img id="qr" alt="كود الربط"><p>أو اكتبه على اللاب<b id="code"></b></p></div><div id="foot"></div>
+<p id="net">بحاول أوصل للنت…</p>
+<button id="other" data-i="laptop"><span>اتحكم في كمبيوتر تاني من هنا</span></button>
+<div class="rows"><section id="devs" hidden><h2>الأجهزة المربوطة</h2><ul id="list"></ul></section>
+<label><span>يشتغل لوحده مع الويندوز</span><input type="checkbox" id="auto" role="switch"></label>
+<details><summary>تشغيل الكمبيوتر وهو مقفول أو سليب</summary><p>محتاج كابل نت، وجهاز تاني شغال في البيت على نفس الراوتر (موبايل قديم أو لاب) عليه «ريموت البيت». وفعّل Wake on LAN من إعدادات BIOS.</p><button id="wakeset">جهّز الويندوز</button><p>لو بتستخدم السليب، تقدر تلغي الباسورد بعده. بس كده أي حد قدام الجهاز يقدر يفتحه.</p><button id="nolock">ما يطلبش باسورد بعد السليب</button><p id="wakemsg" role="status"></p></details>
+<details><summary>الموبايل مش بيوصل على نت الشريحة؟</summary><p>بعض الشبكات بتمنع الاتصال المباشر. اعمل TURN key من حساب Cloudflare (قسم Realtime) وحطه هنا.</p>
+<form id="turn"><input id="turnid" placeholder="Turn Token ID" aria-label="Turn Token ID"><input id="turntok" type="password" placeholder="API Token" aria-label="API Token"><button>احفظ وجرّب</button><p id="turnmsg" role="status"></p></form></details></div>
+<script src="client/icons.js"></script><script src="mqtt.min.js"></script><script src="signal.js"></script><script src="host.js"></script></body></html>
