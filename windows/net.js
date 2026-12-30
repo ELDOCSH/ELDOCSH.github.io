@@ -8,14 +8,15 @@ let wan = null;    // { ip } once the router has opened the ports
 
 function firewall(exe) {
   const run = a => new Promise(ok => execFile('netsh.exe', ['advfirewall', 'firewall', ...a], { windowsHide: true }, e => ok(!e))), name = 'Remote ElBeit';
-  return run(['delete', 'rule', 'name=' + name]).then(() => run(['add', 'rule', 'name=' + name, 'dir=in', 'action=allow', 'protocol=UDP', `localport=${PORTS.min}-${PORTS.max}`, 'program=' + exe, 'profile=any']));
+  return run(['delete', 'rule', 'name=' + name]).then(() => run(['add', 'rule', 'name=' + name, 'dir=in', 'action=allow', 'protocol=UDP', `localport=${PORTS.min}-${PORTS.max + 4}`, 'program=' + exe, 'profile=any']));
 }
-function gateways(target = { host: '239.255.255.250', port: 1900 }) {
+function gateways(target) {
   return new Promise(done => {
-    const found = new Map(), socks = Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => {
+    const found = new Map(), socks = Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map((a, i) => {
       const s = dgram.createSocket('udp4'); s.on('error', () => {});
       s.on('message', (m, r) => { const u = /^location:\s*(\S+)/im.exec(m)?.[1]; try { if (new URL(u).hostname === r.address) found.set(u, a.address); } catch {} });
-      s.bind(0, a.address, () => { for (const st of ['urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2']) s.send(`M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ${st}\r\n\r\n`, target.port, target.host, () => {}); });
+      const ask = [target || { host: '239.255.255.250', port: 1900 }, ...(target ? [] : [1, 254].map(n => ({ host: a.address.replace(/\d+$/, n), port: 1900 })))];     // some routers only answer when asked directly
+      s.bind(i < 4 && !target ? PORTS.max + 1 + i : 0, a.address, () => { for (const to of ask) for (const st of ['urn:schemas-upnp-org:device:InternetGatewayDevice:1', 'urn:schemas-upnp-org:device:InternetGatewayDevice:2']) s.send(`M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ${st}\r\n\r\n`, to.port, to.host, () => {}); });
       return s;
     });
     setTimeout(() => { for (const s of socks) try { s.close(); } catch {} done([...found]); }, 3000);
@@ -28,7 +29,8 @@ async function soap(url, type, action, args = {}) {
 }
 const isPublic = ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip || '') && !/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(ip);
 async function router(log = () => {}, target) {
-  for (const [loc, mine] of await gateways(target)) try {
+  const all = await gateways(target); if (!all.length) log('router does not offer UPnP');
+  for (const [loc, mine] of all) try {
     const xml = await (await fetch(loc, { redirect: 'error', signal: AbortSignal.timeout(4000) })).text();
     for (const [, s] of xml.matchAll(/<service>([\s\S]*?)<\/service>/g)) {
       const type = /<serviceType>\s*(urn:schemas-upnp-org:service:WAN(?:IP|PPP)Connection:\d)\s*</.exec(s)?.[1], ctl = /<controlURL>\s*([^<\s]+)/.exec(s)?.[1]; if (!type || !ctl) continue;
@@ -46,6 +48,7 @@ async function router(log = () => {}, target) {
   } catch (e) { log('router: ' + e.message); }
   wan = null; return null;
 }
+
 /* tell the phone about the ports the router opened */
 function addPorts(sdp, w = wan) {
   if (!w) return sdp;

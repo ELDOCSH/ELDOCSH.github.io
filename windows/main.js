@@ -38,7 +38,7 @@ let gdi = null;
 function reader(onframe) {
   const w = new (require('worker_threads').Worker)(path.join(__dirname, 'gdi.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep), { workerData: rect() });
   let at = JSON.stringify(rect()); const t = setInterval(() => { const r = rect(); if (JSON.stringify(r) !== at) { at = JSON.stringify(r); w.postMessage(r); } }, 1000);
-  w.on('message', onframe); w.on('error', e => onframe({ err: e.message })); w.on('exit', () => clearInterval(t)); return w;
+  w.on('message', f => f.note ? log(f.note) : onframe(f)); w.on('error', e => onframe({ err: e.message })); w.on('exit', () => clearInterval(t)); return w;
 }
 function rect() {
   const d = target || screen.getPrimaryDisplay();

@@ -49,7 +49,7 @@ window.grab = async (how, id) => {     // main calls this with a user gesture, w
   try { window.grabbed = await HOW[how](id); return ''; } catch (e) { return `${e.name}: ${e.message}`; }
 };
 /* frames read by gdi.js, turned into a video track */
-let gdiHeight = 1080, gdiTrack = null, gdiOut = null, gdiFirst = null;
+let whole = null, gdiHeight = 1080, gdiTrack = null, gdiOut = null, gdiFirst = null;
 async function plainCapture() {
   gdiTrack = new MediaStreamTrackGenerator({ kind: 'video' }); gdiOut = gdiTrack.writable.getWriter();
   const first = new Promise((ok, no) => { gdiFirst = { ok, no }; setTimeout(no, 6000, new Error('no frame')); }); await rb.gdi(true); await first; return new MediaStream([gdiTrack, ...await justSound()]);
@@ -61,7 +61,9 @@ async function justSound() {
 }
 rb.onframe(async f => {
   if (f.err) { gdiFirst?.no(new Error(f.err)); return; }
-  gdiHeight = f.h; try { if (gdiOut) { const v = new VideoFrame(f.b, { format: 'BGRX', codedWidth: f.w, codedHeight: f.h, timestamp: Math.round(performance.now() * 1000) }); await gdiOut.write(v); gdiFirst?.ok(); } } catch (e) { gdiFirst?.no(e); }
+  gdiHeight = f.h; try { if (gdiOut) {
+    if (!whole || whole.length !== f.w * f.h * 4) whole = new Uint8Array(f.w * f.h * 4); whole.set(f.b, f.y * f.w * 4);
+    const v = new VideoFrame(whole, { format: 'BGRX', codedWidth: f.w, codedHeight: f.h, timestamp: Math.round(performance.now() * 1000) }); gdiOut.write(v).catch(() => {}); gdiFirst?.ok(); } } catch (e) { gdiFirst?.no(e); }
   rb.gdiNext();
 });
 function letGoStream(s) { if (!s) return; s.getTracks().forEach(t => { t.onended = null; t.stop(); }); if (gdiTrack && s.getTracks().includes(gdiTrack)) { gdiTrack = gdiOut = null; rb.gdi(false); } }
@@ -104,7 +106,7 @@ async function hint(p) {
 setInterval(async () => {
   if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
   const b = Math.round((o.bytesSent - (p.sent || 0)) * 8 / 10000 / 1000 * 10) / 10; p.sent = o.bytesSent;
-  rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
+  rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} via ${s.get(pair?.localCandidateId)?.candidateType}/${s.get(pair?.remoteCandidateId)?.candidateType} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
 }, 10000);
 
 /* ---- a phone calls ---- */
@@ -129,7 +131,7 @@ async function hello(id, m, at) {
       const x = pc.addTransceiver(s?.getTracks().find(t => t.kind === k) || k, { direction: 'sendonly', streams: [new MediaStream()] }); p.senders[k] = x.sender;
       if (k === 'video') { const c = RTCRtpSender.getCapabilities('video').codecs, h = c.filter(o => /h264/i.test(o.mimeType) && /packetization-mode=1/.test(o.sdpFmtpLine)); try { x.setCodecPreferences([...h, ...c.filter(o => !h.includes(o) && !/av1|vp9/i.test(o.mimeType))]); } catch {} }   // H.264 runs on the graphics card
     }
-    pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') status('الموبايل نادى، بس الشبكة منعت الاتصال'); if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
+    pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') { status('الموبايل نادى، بس الشبكة منعت الاتصال'); const k = t => [...new Set((t || '').match(/typ \w+/g))].join(' '); rb.log('blocked: here ' + k(pc.localDescription?.sdp) + ', there ' + k(pc.remoteDescription?.sdp)); } if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
     const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
     p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
     pc.ondatachannel = e => receive(p, e.channel);
