@@ -9,7 +9,7 @@ function win32() {
   const koffi = require('koffi'), u = koffi.load('user32.dll');
   const SendInput = u.func('uint32_t __stdcall SendInput(uint32_t n, void *p, int size)');
   const metric = u.func('int __stdcall GetSystemMetrics(int i)'), scan = u.func('uint32_t __stdcall MapVirtualKeyW(uint32_t c, uint32_t t)');
-  const Point = koffi.struct('POINT', { x: 'long', y: 'long' }), at = u.func('void* __stdcall WindowFromPoint(POINT p)'), up = u.func('void* __stdcall GetParent(void* w)'), cls = u.func('int __stdcall GetClassNameW(void* w, void* buf, int n)');
+  const Point = koffi.struct({ x: 'int32_t', y: 'int32_t' }), at = u.func('__stdcall', 'WindowFromPoint', 'void*', [Point]), up = u.func('void* __stdcall GetParent(void* w)'), cls = u.func('int __stdcall GetClassNameW(void* w, void* buf, int n)');
   const files = (x, y) => { let w = at({ x, y }); for (let i = 0; w && i < 6; i++, w = up(w)) { const b = Buffer.alloc(128), n = cls(w, b, 64); if (b.toString('utf16le', 0, n * 2) === 'SHELLDLL_DefView') return true; } return false; };   // the desktop or a folder's contents
   return { files, send: list => SendInput(list.length, Buffer.concat(list), 40), metric, scan: vk => scan(vk, 0) };
 }
