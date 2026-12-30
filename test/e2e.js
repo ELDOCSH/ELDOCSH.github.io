@@ -55,7 +55,7 @@ q=Image.open('${S}/qr.png').convert('RGB').resize((400,400)).rotate(7,fillcolor=
  await T('touchStart',[[300,150],[380,150]]);for(let i=1;i<10;i++)await T('touchMove',[[300-i*8,150],[380+i*8,150]]);await T('touchEnd',[]);ok(await p.evaluate(()=>zoom>1.5),'pinch zooms');await p.evaluate(()=>{zoom=1;draw()});
  msgs.length=0;await p.tap('#kbd');await wait(150);await p.keyboard.type('اهلا hi');await wait(300);ok(msgs.filter(m=>m.t==='x').map(m=>m.s).join('')==='اهلا hi','Arabic and English typing');
  msgs.length=0;await p.keyboard.press('Backspace');await wait(200);ok(msgs.some(m=>m.t==='k'&&m.c===8),'backspace');
- msgs.length=0;await p.tap('[data-mod="17"]');await p.keyboard.type('c');await wait(300);ok(msgs.filter(m=>m.t==='k').map(m=>m.c+':'+m.d).join()==='17:1,67:1,67:0,17:0','Ctrl+C');
+ msgs.length=0;await p.tap('#keys [data-mod="17"]');await p.keyboard.type('c');await wait(300);ok(msgs.filter(m=>m.t==='k').map(m=>m.c+':'+m.d).join()==='17:1,67:1,67:0,17:0','Ctrl+C');
  await host.evaluate(()=>setLock(true));ok(await until(()=>p.evaluate(()=>note.textContent.includes('القفل'))),'lock screen notice');await host.evaluate(()=>setLock(false));
  // --- 1.1
  await p.tap('#nokbd');{const L=p.viewportSize();await p.setViewportSize({width:412,height:839});await wait(500);await p.screenshot({path:S+'/u-nopad.png'});ok(await p.evaluate(()=>(innerHeight-$('mid').offsetHeight)/innerHeight<.25),'mouse area and tools under a quarter');
@@ -79,7 +79,12 @@ await wait(700);
  await p.evaluate(()=>$('finger').click());
  // hide / show bar
  await p.tap('#hide');ok(await p.evaluate(()=>!$('r1').offsetWidth&&!!$('fab').offsetWidth),'bar hides');await wait(300);await p.screenshot({path:S+'/u-hidden.png'});await p.tap('#fab');ok(await p.evaluate(()=>!!$('r1').offsetWidth&&!$('fab').offsetWidth),'bar returns');
- await p.tap('#kbd');await wait(200);ok(await p.evaluate(()=>!!$('keys').offsetWidth),'key row with keyboard');await p.screenshot({path:S+'/u-keys.png'});await p.tap('#nokbd');
+ await p.tap('#kbd');await wait(200);ok(await p.evaluate(()=>!!$('keys').offsetWidth),'key row with keyboard');await p.screenshot({path:S+'/u-keys.png'});
+ {const full=await p.evaluate(()=>plainScale);await p.setViewportSize({width:863,height:190});await wait(400);ok(await p.evaluate(f=>scale>=f&&typing,full),'keyboard does not shrink the picture');await p.evaluate(()=>{cy=.9;cx=.5;layout()});ok(await p.evaluate(()=>{const y=py+cy*H*scale*zoom;return y>0&&y<stage.clientHeight-covered()}),'typing spot stays visible');await p.screenshot({path:S+'/u-typing.png'});await p.setViewportSize({width:863,height:360});await wait(300);
+ await p.tap('#towin');await wait(400);ok(await p.evaluate(()=>!$('wkb').hidden&&document.activeElement!==typer),'Windows keyboard opens');await p.evaluate(()=>{cy=.9;layout()});ok(await p.evaluate(()=>{const y=py+cy*H*scale*zoom;return y>0&&y<stage.clientHeight-covered()&&$('wkb').scrollWidth<=innerWidth}),'spot visible above it, all keys fit');await p.screenshot({path:S+'/u-win.png'});
+ msgs.length=0;await p.tap('#wkb [data-w=m17]');await p.tap('#wkb [data-w="67"]');await wait(300);ok(msgs.filter(m=>m.t==='k').map(m=>m.c+':'+m.d).join()==='17:1,67:1,67:0,17:0','Windows keyboard Ctrl+C');
+ await p.setViewportSize({width:412,height:839});await wait(400);await p.screenshot({path:S+'/u-winp.png'});await p.setViewportSize({width:863,height:360});await wait(300);await p.tap('#wkb [data-w=phone]');await wait(300);ok(await p.evaluate(()=>$('wkb').hidden&&document.activeElement===typer),'back to the phone keyboard')}
+await p.tap('#nokbd');
  // games
  await p.tap('#game');await wait(300);await p.screenshot({path:S+'/u-game.png'});msgs.length=0;raw.length=0;
  const sb=await p.locator('#stick').boundingBox(),sx=sb.x+sb.width/2,sy=sb.y+sb.height/2;await T('touchStart',[[sx,sy]]);await T('touchMove',[[sx,sy-50]]);await wait(100);

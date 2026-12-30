@@ -86,14 +86,14 @@ async function typedCode(text) {
   $('msg').textContent = 'لحظة…'; enter({ ...await fromCode(code), name: 'الكمبيوتر' });
 }
 $('typed').onsubmit = e => { e.preventDefault(); typedCode($('code').value); };
-window.back = () => { if (eye) { shut(); home(); return true; } if (!$('room').hidden) { if (!$('sheet').hidden) sheet(false); else if (!$('guide').hidden) $('guide').hidden = true; else if (gaming) play(false); else leave(); return true; } return false; };
+window.back = () => { if (eye) { shut(); home(); return true; } if (!$('room').hidden) { if (!$('sheet').hidden) sheet(false); else if (!$('wkb').hidden) winKb(false); else if (!$('guide').hidden) $('guide').hidden = true; else if (gaming) play(false); else leave(); return true; } return false; };
 
 /* ---------- connection ---------- */
 let pcinfo, want = false, signal, sid, pc, moves, ctl, live = false, tries = 0, timer, again, n = 0, locked = false, since = 0, failed = false;
 const LOCK = 'الكمبيوتر على شاشة القفل. لازم حد يفتحه من البيت.';
 function say(text, button, fn) { note.textContent = text || ''; note.hidden = !text; if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = fn; note.append(b); } }
 function enter(p) { quiet(); pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; turnPhone(); if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
-function leave(text) { snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
+function leave(text) { winKb(false); typer.blur(); snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
 function drop() {
   clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; if (!want) { signal?.close(); signal = null; }
   if (pc) { pc.onconnectionstatechange = null; pc.close(); } pc = moves = ctl = null;
@@ -170,10 +170,19 @@ addEventListener('online', () => { if (want) { tries = 0; connect(); } });
 let W = 16, H = 9, scale = 1, zoom = 1, px = 0, py = 0, cx = .5, cy = .5, dirty = false;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 video.addEventListener('resize', layout); video.addEventListener('playing', () => { video.classList.add('on'); if (live && !locked) say(''); }); video.addEventListener('emptied', () => { if (!video.srcObject) video.classList.remove('on'); }); new ResizeObserver(() => layout()).observe(stage);
-function layout() { if (video.videoWidth) { W = video.videoWidth; H = video.videoHeight; } $('room').style.setProperty('--ar', W + '/' + H); scale = Math.min(stage.clientWidth / W, stage.clientHeight / H) || 1; video.style.width = W * scale + 'px'; video.style.height = H * scale + 'px'; draw(); }
+let typing = false, plainScale = 0;
+const covered = () => !typing ? 0 : $('wkb').hidden ? $('keys').offsetHeight : $('wkb').offsetHeight;
+function layout() {
+  if (video.videoWidth) { W = video.videoWidth; H = video.videoHeight; } const sw = stage.clientWidth, sh = stage.clientHeight;
+  const fit = Math.min(sw / W, sh / H) || 1; if (!typing) plainScale = fit;
+  scale = typing ? Math.max(fit, Math.min(sw / W, plainScale * 1.35)) : fit;     // a keyboard never makes the picture smaller
+  video.style.width = W * scale + 'px'; video.style.height = H * scale + 'px'; if (typing) bring(); draw();
+}
+/* slide so that the spot being typed in sits in the free part above the keyboard */
+function bring() { const vh = stage.clientHeight - covered(), h = H * scale * zoom, w = W * scale * zoom; py = vh * .5 - cy * h; if (w > stage.clientWidth) px = stage.clientWidth * .5 - cx * w; }
 function draw() {
-  const sw = stage.clientWidth, sh = stage.clientHeight, w = W * scale * zoom, h = H * scale * zoom;
-  if (zoom > 1 && set.touch === 'pad') { px = clamp(px, sw * .2 - cx * w, sw * .8 - cx * w); py = clamp(py, sh * .2 - cy * h, sh * .8 - cy * h); }
+  const sw = stage.clientWidth, sh = stage.clientHeight - covered(), w = W * scale * zoom, h = H * scale * zoom;
+  if ((zoom > 1 || typing) && set.touch === 'pad') { px = clamp(px, sw * .2 - cx * w, sw * .8 - cx * w); py = clamp(py, sh * .25 - cy * h, sh * .75 - cy * h); }
   px = w <= sw ? (sw - w) / 2 : clamp(px, sw - w, 0); py = h <= sh ? (sh - h) / 2 : clamp(py, sh - h, 0);
   video.style.transform = `translate(${px}px,${py}px) scale(${zoom})`; arrow.style.transform = `translate(${px + cx * w - 2}px,${py + cy * h - 2}px)`;
 }
@@ -189,7 +198,7 @@ requestAnimationFrame(loop);
 function push() { if (live && moves?.readyState === 'open' && moves.bufferedAmount < 2000) moves.send(JSON.stringify({ t: 'm', n: ++n, x: cx, y: cy })); }
 function button(b, d) { dirty = false; settle = 0; draw(); send({ t: 'b', b, d, n: ++n, x: cx, y: cy }); }
 /* a finger tap: the computer decides whether this spot needs one click or two to open */
-function tapOpen() { dirty = false; settle = 0; send({ t: 'tap', n: ++n, x: cx, y: cy }); clearMods(); }
+function tapOpen() { if (typing) setTimeout(() => { bring(); draw(); }, 60); dirty = false; settle = 0; send({ t: 'tap', n: ++n, x: cx, y: cy }); clearMods(); }
 function click(b) { button(b, 1); button(b, 0); clearMods(); }
 
 /* ---------- a real mouse, when this runs on a laptop ---------- */
@@ -205,7 +214,7 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('wheel', e => { e.preventDefault(); const k = e.deltaMode ? 40 : 1.2; wheel(e.deltaX * k, e.deltaY * k); }, { passive: false });
 
 /* ---------- settings kept on this device ---------- */
-const set = { touch: 'pad', speed: 1.2, clip: true, arrows: false, hidden: false, seen: false, tpad: true, land: false, q: 'auto', fab: [.94, .8], helper: false };
+const set = { touch: 'pad', speed: 1.2, clip: true, arrows: false, hidden: false, seen: false, kb: 'phone', tpad: true, land: false, q: 'auto', fab: [.94, .8], helper: false };
 try { Object.assign(set, JSON.parse(localStorage.set || '{}')); } catch {}
 const keepSet = () => { localStorage.set = JSON.stringify(set); paint(); };
 
@@ -268,7 +277,7 @@ function endHeld() { for (const g of [...held]) press1(g, false); document.query
 function play(on) {
   if (gaming === on) return; gaming = on; if (!on) { endHeld(); send({ t: 'where' }); }
   if (desktop) { if (on) stage.requestPointerLock()?.catch?.(() => play(false)); else if (document.pointerLockElement) document.exitPointerLock(); }
-  else { $('pad').hidden = !on; if (on) typer.blur(); }
+  else { $('pad').hidden = !on; if (on) { typer.blur(); winKb(false); } }
   arrow.style.visibility = on ? 'hidden' : ''; $('game').classList.toggle('on', on); paint();
 }
 $('game').onclick = () => { sheet(false); play(!gaming); }; $('nogame').onclick = () => play(false);
@@ -295,12 +304,12 @@ function turn(dx, dy) { rx += dx; ry += dy; }
 function pushTurn() { const x = Math.trunc(rx), y = Math.trunc(ry); if (!x && !y || !live || moves?.readyState !== 'open') return; rx -= x; ry -= y; moves.send(JSON.stringify({ t: 'r', dx: x, dy: y })); }
 
 /* ---------- the bar, the menu and the guide ---------- */
-function sheet(on) { if (on) typer.blur(); $('sheet').hidden = !on; $('menu').setAttribute('aria-expanded', on); $('menu').classList.toggle('on', on); unsure(); }
+function sheet(on) { if (on) { typer.blur(); winKb(false); } $('sheet').hidden = !on; $('menu').setAttribute('aria-expanded', on); $('menu').classList.toggle('on', on); unsure(); }
 $('menu').onclick = () => sheet($('sheet').hidden); $('sheet').onclick = e => { if (e.target === $('sheet')) sheet(false); };
-function showBar(on) { set.hidden = !on; keepSet(); if (!on) { sheet(false); typer.blur(); } }
+function showBar(on) { set.hidden = !on; keepSet(); if (!on) { sheet(false); typer.blur(); winKb(false); } }
 $('hide').onclick = () => showBar(false);
 function paint() {
-  const c = $('room').classList, typing = !desktop && document.activeElement === typer; c.toggle('gaming', gaming); c.toggle('typing', typing && !gaming); c.toggle('tp', set.tpad); $('tpsw').setAttribute('aria-checked', set.tpad); c.toggle('fing', set.touch === 'direct' && !desktop); $('finger').classList.toggle('on', set.touch === 'direct'); $('finger').setAttribute('aria-pressed', set.touch === 'direct'); c.toggle('bare', set.hidden && !typing && !gaming);
+  const c = $('room').classList, was2 = typing; typing = !desktop && !gaming && (document.activeElement === typer || !$('wkb').hidden); c.toggle('gaming', gaming); c.toggle('typing', typing); if (was2 !== typing) layout(); c.toggle('tp', set.tpad); $('tpsw').setAttribute('aria-checked', set.tpad); c.toggle('fing', set.touch === 'direct' && !desktop); $('finger').classList.toggle('on', set.touch === 'direct'); $('finger').setAttribute('aria-pressed', set.touch === 'direct'); c.toggle('bare', set.hidden && !typing && !gaming);
   $('fab').style.left = `clamp(6px,calc(${set.fab[0] * 100}% - 24px),calc(100% - 54px))`; $('fab').style.top = `clamp(6px,calc(${set.fab[1] * 100}% - 24px),calc(100% - 54px))`;
   for (const [id, v] of [['qual', set.q]]) for (const b of $(id).children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); } $('speed').value = set.speed; $('speedv').textContent = '×' + (+set.speed).toFixed(1);
   $('clip').setAttribute('aria-checked', set.clip); $('snd').setAttribute('aria-checked', !$('sound').muted); $('wasd').textContent = set.arrows ? 'الأسهم' : 'WASD';
@@ -431,9 +440,26 @@ typer.addEventListener('input', e => {
 typer.addEventListener('focus', () => { resetTyper(); paint(); }); typer.addEventListener('blur', () => { setTimeout(paint); });
 for (const i of ['r1', 'keys']) $(i).addEventListener('mousedown', e => e.preventDefault());   // the phone keyboard stays open
 $('nokbd').onclick = () => typer.blur();
-$('kbd').onclick = () => document.activeElement === typer ? typer.blur() : typer.focus({ preventScroll: true });
+const phoneKb = () => typer.focus({ preventScroll: true });
+$('kbd').onclick = () => { if (set.kb === 'win') winKb(true); else phoneKb(); };
+$('towin').onclick = () => { set.kb = 'win'; keepSet(); typer.blur(); winKb(true); };
+function winKb(on) { const k = $('wkb'); if (k.hidden === !on) return; k.hidden = !on; if (!on) clearMods(); paint(); layout(); }
+for (const row of WKB) {
+  const line = document.createElement('div'); $('wkb').append(line);
+  for (const [label, code, width = 1, ar] of row) {
+    const b = document.createElement('button'); b.style.flex = width + ' 1 0'; b.textContent = label; b.dataset.w = code; if (!label) b.setAttribute('aria-label', 'مسافة'); if (ar) { const s = document.createElement('small'); s.textContent = ar; b.append(s); } line.append(b);
+    if (typeof code === 'string') {
+      if (code[0] === 'm') b.dataset.mod = code.slice(1);
+      else b.onclick = { close: () => winKb(false), phone: () => { set.kb = 'phone'; keepSet(); winKb(false); phoneKb(); }, lang: () => { for (const [c, d] of [[18, 1], [16, 1], [16, 0], [18, 0]]) send({ t: 'k', c, d }); } }[code];
+      continue;
+    }
+    let rep; const up = () => { if (!b.classList.contains('hit')) return; clearTimeout(rep); clearInterval(rep); b.classList.remove('hit'); send({ t: 'k', c: code, d: 0 }); clearMods(); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('hit'); send({ t: 'k', c: code, d: 1 }); rep = setTimeout(() => { rep = setInterval(() => send({ t: 'k', c: code, d: 1 }), 45); }, 420); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, up);
+  }
+}
 const mods = new Set(), modButtons = document.querySelectorAll('[data-mod]');
-modButtons.forEach(b => b.onclick = () => { const c = +b.dataset.mod, on = !mods.has(c); on ? mods.add(c) : mods.delete(c); b.classList.toggle('on', on); send({ t: 'k', c, d: on ? 1 : 0 }); });
+modButtons.forEach(b => b.onclick = () => { const c = +b.dataset.mod, on = !mods.has(c); on ? mods.add(c) : mods.delete(c); modButtons.forEach(x => { if (+x.dataset.mod === c) x.classList.toggle('on', on); }); send({ t: 'k', c, d: on ? 1 : 0 }); });
 function clearMods() { if (!mods.size) return; for (const c of mods) send({ t: 'k', c, d: 0 }); mods.clear(); modButtons.forEach(b => b.classList.remove('on')); }
 document.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { tapKey(+b.dataset.key); clearMods(); });
 document.querySelectorAll('[data-combo]').forEach(b => b.onclick = () => { const k = b.dataset.combo.split(',').map(Number); k.forEach(c => send({ t: 'k', c, d: 1 })); k.reverse().forEach(c => send({ t: 'k', c, d: 0 })); clearMods(); sheet(false); });

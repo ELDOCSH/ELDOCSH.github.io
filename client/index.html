@@ -31,7 +31,8 @@
   </div>
   <div id="tpad"><button id="lb" data-i="left" aria-label="كليك شمال"></button><div id="surface"><span>حرّك السهم من هنا</span></div><button id="rb" data-i="right" aria-label="كليك يمين"></button></div>
   <nav id="r2" aria-label="البرنامج"><button id="menu" data-i="menu" aria-expanded="false"><span>القايمة</span></button><button id="full" data-i="full" hidden><span>ملء الشاشة</span></button><button id="turn" data-i="turn"><span>لف الشاشة</span></button><button id="hide" data-i="hide"><span>إخفاء</span></button><button id="out" data-i="exit"><span>خروج</span></button><output id="ping"></output></nav>
-  <div id="keys"><button id="nokbd" data-i="done" aria-label="اقفل الكيبورد"></button><button data-mod="17">Ctrl</button><button data-mod="16">Shift</button><button data-mod="18">Alt</button><button data-mod="91">Win</button><i></i><button data-key="27">Esc</button><button data-key="9">Tab</button><button data-key="13">Enter</button><button data-key="46">Del</button><button data-key="37" aria-label="سهم شمال">←</button><button data-key="38" aria-label="سهم فوق">↑</button><button data-key="40" aria-label="سهم تحت">↓</button><button data-key="39" aria-label="سهم يمين">→</button></div>
+  <div id="wkb" hidden></div>
+  <div id="keys"><button id="nokbd" data-i="done" aria-label="اقفل الكيبورد"></button><button id="towin">كيبورد ويندوز</button><button data-mod="17">Ctrl</button><button data-mod="16">Shift</button><button data-mod="18">Alt</button><button data-mod="91">Win</button><i></i><button data-key="27">Esc</button><button data-key="9">Tab</button><button data-key="13">Enter</button><button data-key="46">Del</button><button data-key="37" aria-label="سهم شمال">←</button><button data-key="38" aria-label="سهم فوق">↑</button><button data-key="40" aria-label="سهم تحت">↓</button><button data-key="39" aria-label="سهم يمين">→</button></div>
 
   <div id="sheet" hidden><div id="card">
     <div class="duo"><button id="up" data-i="up"><span>ابعت ملف للكمبيوتر</span></button><button id="get" data-i="down"><span>هات ملف من الكمبيوتر</span></button></div>
@@ -53,4 +54,4 @@
   <div id="guide" hidden><div><h2 id="gtitle"></h2><ul id="glist"></ul><button id="gok">تمام، فهمت</button></div></div>
 </div>
 <input id="file" type="file" multiple hidden>
-<script src="icons.js"></script><script src="mqtt.min.js"></script><script src="jsQR.js"></script><script src="schnorr.min.js"></script><script src="signal.js"></script><script src="app.js"></script></body></html>
+<script src="icons.js"></script><script src="mqtt.min.js"></script><script src="jsQR.js"></script><script src="schnorr.min.js"></script><script src="signal.js"></script><script src="keys.js"></script><script src="app.js"></script></body></html>

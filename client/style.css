@@ -56,6 +56,12 @@ nav button.on{background:var(--mango);color:var(--plum)}nav button.on .i{color:i
 .typing>nav,.bare>nav,.gaming>nav{display:none}.typing>#keys{display:flex}.bare>#fab,.bare #fab{display:grid}
 #room.typing,#room.bare,#room.gaming{grid-template-columns:0 minmax(0,1fr) 0}
 
+/* keyboards lie over the picture; the picture keeps its size and slides up to where you are typing */
+#room.typing #keys{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:4px 6px;gap:5px;background:#1e0d2470}#keys button{min-width:40px;height:36px;padding:0 11px;font-size:14px;background:#412350d8;border-radius:9px}#room.typing #tpad{display:none!important}
+#wkb:not([hidden])+#keys{display:none!important}#wkb{position:absolute;left:0;right:0;bottom:0;z-index:2;direction:ltr;display:grid;gap:3px;padding:4px;background:#1e0d2466;touch-action:none}#wkb div{display:flex;gap:3px}
+#wkb button{min-width:0;height:clamp(29px,8.3vh,46px);padding:0;border-radius:7px;background:#412350b8;font-size:clamp(9px,1.7vw,15px);font-weight:500;display:flex;align-items:center;justify-content:center;gap:.35em;touch-action:none;white-space:nowrap;overflow:hidden;text-shadow:0 1px 2px #1e0d24}#wkb small{font-size:.92em;color:var(--mango)}#wkb button.hit,#wkb button.on{background:var(--mango);color:var(--plum);text-shadow:none}#wkb .hit small,#wkb .on small{color:inherit}
+@media(orientation:portrait){#wkb button{height:44px;font-size:11px;flex-direction:column;gap:0;line-height:1.15}#wkb [data-w=phone]{font-size:8px;white-space:normal}}
+
 /* ---- upright: picture on top, a real trackpad under it ---- */
 @media(orientation:portrait){
 #room:not(.desk){grid-template:"mid mid" minmax(0,1fr) "tpad tpad" auto "keys keys" auto "r1 r2" auto/2fr 4fr!important}

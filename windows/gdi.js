@@ -7,12 +7,13 @@ const GetDC = u.func('void* __stdcall GetDC(void* w)'), ReleaseDC = u.func('int 
 const MemDC = g.func('void* __stdcall CreateCompatibleDC(void* dc)'), Section = g.func('void* __stdcall CreateDIBSection(void* dc, void* info, uint32_t use, _Out_ void** bits, void* s, uint32_t o)'), Select = g.func('void* __stdcall SelectObject(void* dc, void* o)');
 const Blt = g.func('int __stdcall BitBlt(void* d, int x, int y, int w, int h, void* s, int sx, int sy, uint32_t op)'), Flush = g.func('int __stdcall GdiFlush()');
 const DeleteObject = g.func('int __stdcall DeleteObject(void* o)'), DeleteDC = g.func('int __stdcall DeleteDC(void* dc)');
+const Copy = koffi.load('kernel32.dll').func('void __stdcall RtlMoveMemory(void* to, void* from, size_t n)');     // Electron forbids looking at Windows' memory in place
 const BAND = 16;
-let rect = workerData, free = 2, last = null, lastAt = 0, dc, mem, bmp, old, live = null, size = '', n = 0, spent = 0, sent = 0, t1 = Date.now();
+let rect = workerData, free = 2, last = null, lastAt = 0, dc, mem, bmp, old, live = null, bitsAt = null, size = '', n = 0, spent = 0, sent = 0, t1 = Date.now();
 function setup() {
   close(); const { width: w, height: h } = rect; dc = GetDC(null); mem = MemDC(dc);
   const info = Buffer.alloc(44); info.writeUInt32LE(40, 0); info.writeInt32LE(w, 4); info.writeInt32LE(-h, 8); info.writeUInt16LE(1, 12); info.writeUInt16LE(32, 14);
-  const bits = [null]; bmp = Section(dc, info, 0, bits, null, 0); if (!bmp) throw new Error('CreateDIBSection'); old = Select(mem, bmp); live = Buffer.from(koffi.view(bits[0], w * h * 4)); size = w + 'x' + h; last = null;
+  const bits = [null]; bmp = Section(dc, info, 0, bits, null, 0); if (!bmp) throw new Error('CreateDIBSection'); old = Select(mem, bmp); bitsAt = bits[0]; live = Buffer.allocUnsafeSlow(w * h * 4); size = w + 'x' + h; last = null;
 }
 function close() { if (!mem) return; live = null; Select(mem, old); DeleteObject(bmp); DeleteDC(mem); ReleaseDC(null, dc); mem = null; }
 function tick() {
@@ -20,7 +21,7 @@ function tick() {
   if (free > 0) try {
     if (!mem || size !== rect.width + 'x' + rect.height) setup();
     const { width: w, height: h } = rect, row = w * 4;
-    if (!Blt(mem, 0, 0, w, h, dc, rect.x, rect.y, 0x40CC0020)) throw new Error('BitBlt'); Flush();
+    if (!Blt(mem, 0, 0, w, h, dc, rect.x, rect.y, 0x40CC0020)) throw new Error('BitBlt'); Flush(); Copy(live, bitsAt, live.length);
     let top = 0, bottom = h;
     if (last) {
       const same = y => live.compare(last, y * row, Math.min(h, y + BAND) * row, y * row, Math.min(h, y + BAND) * row) === 0;
