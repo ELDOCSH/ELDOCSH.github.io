@@ -1,0 +1,128 @@
+'use strict';
+const $ = id => document.getElementById(id);
+let cfg, signal, pair, typed, active = null, stream = null, idle, capturing = null, locked = false, monitor = 0, mons = 1;
+const peers = new Map();
+const topic = who => `rb1/${cfg.room}/${who}`;
+const keyOf = id => { const d = cfg.devices.find(d => d.id === id); if (d) return d.key; if (pair?.id === id) return pair.key; if (id === 'pcode') return typed?.key; };
+const topics = () => [topic('h'), `rb1/${typed.room}/h`];
+
+async function boot() {
+  cfg = await rb.load();
+  if (!cfg.room) { cfg = { ...cfg, room: rand(16), devices: [] }; await save(); }
+  await newPair();
+  signal = new Signal(topics(), keyOf, hello, on => { $('net').textContent = on ? 'جاهز ومستني الموبايل' : 'بحاول أوصل للنت…'; $('net').className = on ? 'ok' : ''; });
+  $('auto').checked = await rb.autostart(); $('turnid').value = cfg.turn?.id || '';
+  devices();
+}
+const save = () => rb.save(cfg);
+async function newPair() {
+  const code = newCode(); typed = await fromCode(code); pair = { id: 'p' + rand(9), key: rand(32) };
+  $('qr').src = await rb.qr(['RB1', cfg.room, pair.id, pair.key, b64(enc.encode(cfg.name))].join('.'));
+  $('code').textContent = code.match(/.{4}/g).join('-'); signal?.relisten(topics());
+}
+function devices() {
+  $('devs').hidden = !cfg.devices.length; const ul = $('list'); ul.textContent = '';
+  for (const d of cfg.devices) {
+    const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button');
+    s.textContent = d.name + (active?.id === d.id ? ' (فاتح دلوقتي)' : ''); b.textContent = 'امسحه';
+    b.onclick = async () => { cfg.devices = cfg.devices.filter(x => x !== d); for (const p of peers.values()) if (p.id === d.id) end(p); await save(); devices(); };
+    li.append(s, b); ul.append(li);
+  }
+}
+
+/* ---- capture ---- */
+window.grab = async () => {     // main calls this with a user gesture, which Chromium insists on
+  const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, cursor: 'never' }, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  window.grabbed = s; return true;
+};
+function capture() {
+  return capturing ||= (async () => {
+    for (let i = 0; ; i++) {
+      try {
+        mons = await rb.grab(monitor); const s = window.grabbed, old = stream; stream = s;
+        s.getVideoTracks()[0].onended = () => { if (stream === s) { stream = null; if (peers.size) swap(); } };
+        old?.getTracks().forEach(t => { t.onended = null; t.stop(); });
+        return s;
+      } catch (e) { if (i > 20) throw e; await new Promise(r => setTimeout(r, 700)); }
+    }
+  })().finally(() => { capturing = null; });
+}
+async function swap() {         // another monitor, or the picture ended (lock screen, resolution change)
+  const s = await capture();
+  for (const p of peers.values()) for (const t of s.getTracks()) { const x = p.senders[t.kind]; if (x) await x.replaceTrack(t); }
+  if (active) { hint(active); tell(active, { t: 's', locked, mons }); }
+}
+async function hint(p) {
+  const v = p.senders.video, t = v.track; if (!t) return;
+  t.contentHint = p.q === 'fast' ? 'motion' : 'detail';
+  const c = v.getParameters(); if (!c.encodings?.length) return;
+  c.degradationPreference = { auto: 'balanced', fast: 'maintain-framerate', sharp: 'maintain-resolution' }[p.q];
+  const h = t.getSettings().height || 1080;
+  Object.assign(c.encodings[0], { maxBitrate: { auto: 8e6, fast: 25e5, sharp: 15e6 }[p.q], maxFramerate: p.q === 'fast' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1 });
+  await v.setParameters(c).catch(() => {});
+}
+
+/* ---- a phone calls ---- */
+async function hello(id, m, at) {
+  if (typeof m.sid !== 'string' || !/^[\w-]{8,40}$/.test(m.sid)) return;
+  let p = peers.get(m.sid); const to = at.replace(/h$/, 'c-' + m.sid);
+  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => end(p)); return; }
+  if (m.t !== 'hello') return;
+  if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
+  for (const o of peers.values()) if (o !== active && o.id === id) end(o);
+  p = { sid: m.sid, id, name: String(m.name || 'موبايل').slice(0, 40), key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
+  clearTimeout(idle); p.timer = setTimeout(() => end(p), 25000);
+  try {
+    const ice = [...STUN, ...await rb.turn()], s = stream || await capture();
+    if (!peers.has(p.sid)) return;
+    const pc = p.pc = new RTCPeerConnection({ iceServers: ice });
+    for (const t of s.getTracks()) p.senders[t.kind] = pc.addTransceiver(t, { direction: 'sendonly', streams: [s] }).sender;
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
+    const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
+    p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
+    p.ctl.onclose = () => end(p); p.ctl.onopen = () => opened(p);
+    await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 2500);
+    p.offer = { t: 'offer', sid: p.sid, sdp: pc.localDescription.sdp, ice };
+    signal.send(to, id, p.offer);
+  } catch (e) { console.error(e); end(p); }
+}
+async function opened(p) {
+  clearTimeout(p.timer); const old = active; active = p;
+  if (old && old !== p) { if (old.id !== p.id) tell(old, { t: 'replaced' }); setTimeout(() => end(old), 200); }
+  rb.input({ t: 'up' });
+  if (p.id[0] === 'p') {        // first scan: give this phone its own key and retire the code
+    if (keyOf(p.id) !== p.key) return end(p);
+    const d = { id: 'd' + rand(9), key: rand(32), name: p.name };
+    cfg.devices.push(d); await save(); tell(p, { t: 'paired', id: d.id, key: d.key, room: cfg.room, name: cfg.name }); p.id = d.id; await newPair(); rb.paired().then(v => { $('auto').checked = v; });
+  }
+  hint(p); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
+  rb.connected(p.name); $('who').textContent = p.name + ' متحكم في الكمبيوتر دلوقتي'; $('live').hidden = false; devices();
+}
+const tell = (p, m) => { if (p.ctl?.readyState === 'open') p.ctl.send(JSON.stringify(m)); };
+function message(p, raw) {
+  if (p !== active || raw.length > 20000) return;
+  let m; try { m = JSON.parse(raw); } catch { return; }
+  if ('n' in m) { if (!(m.n > p.seq)) return void (m.t === 'b' && rb.input({ t: 'b', b: m.b, d: m.d })); p.seq = m.n; }
+  if (m.t === 'q' && ['auto', 'fast', 'sharp'].includes(m.v)) { p.q = m.v; hint(p); }
+  else if (m.t === 'ping') tell(p, { t: 'pong', at: m.at });
+  else if (m.t === 'mon') { monitor = (monitor + 1) % mons; swap(); }
+  else rb.input(m);
+}
+function end(p) {
+  if (!peers.delete(p.sid)) return;
+  clearTimeout(p.timer); p.pc?.close();
+  if (p === active) { active = null; rb.input({ t: 'up' }); rb.connected(null); $('live').hidden = true; devices(); }
+  if (!peers.size) { clearTimeout(idle); idle = setTimeout(() => { stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; }, 20000); }
+}
+rb.onlock(l => { locked = l; if (active) tell(active, { t: 's', locked, mons }); if (!l && peers.size) swap(); });
+rb.onwake(() => signal?.kick());
+addEventListener('online', () => signal?.kick());
+$('stop').onclick = () => { if (active) { tell(active, { t: 'replaced' }); const a = active; setTimeout(() => end(a), 200); } };
+$('auto').onchange = async e => { e.target.disabled = true; e.target.checked = await rb.autostart(e.target.checked); e.target.disabled = false; };
+$('turn').onsubmit = async e => {
+  e.preventDefault(); const id = $('turnid').value.trim(), token = $('turntok').value.trim();
+  cfg.turn = id ? { id, token: token || cfg.turn?.token || '' } : null; await save();
+  $('turnmsg').textContent = !id ? 'اتشال.' : (await rb.turn()).length ? 'شغال.' : 'البيانات مش مظبوطة. راجعها.';
+};
+$('other').onclick = () => rb.viewer();
+boot();

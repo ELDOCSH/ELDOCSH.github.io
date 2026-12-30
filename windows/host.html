@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';img-src data: 'self';style-src 'unsafe-inline';connect-src wss: ws:">
+<title>ريموت البيت</title><style>
+*{box-sizing:border-box;margin:0}body{background:#10191c;color:#edf3f1;font:16px/1.7 "Segoe UI",Tahoma,sans-serif;padding:30px 32px;user-select:none}
+h1{font-size:27px;line-height:1.35}p{color:#b5c5c5}[hidden]{display:none!important}
+#qr{display:block;width:290px;height:290px;margin:20px auto;border-radius:16px;background:#fff}
+#other{margin-top:14px;width:100%;padding:10px}#codeline{text-align:center;margin-bottom:8px}#code{display:block;font:600 22px Consolas,monospace;color:#ffc45c;direction:ltr;user-select:text}#net{text-align:center}#net.ok{color:#8fdcb0}
+#live{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#ffc45c;color:#241a05;border-radius:12px;padding:10px 16px;margin-bottom:18px;font-weight:600}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:6px 16px;background:#26363b;color:inherit;cursor:pointer}#live button{background:#241a05;color:#ffc45c}
+section,details{margin-top:24px;border-top:1px solid #26363b;padding-top:16px}h2,summary{font-size:17px;font-weight:600}summary{cursor:pointer}
+ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;align-items:center;padding:7px 0}
+label{display:flex;gap:10px;align-items:center;cursor:pointer}input[type=checkbox]{width:20px;height:20px;accent-color:#ffc45c}
+form{display:grid;gap:8px;margin-top:10px}form input{font:inherit;color:inherit;background:#1a272b;border:1px solid #3a4f55;border-radius:9px;padding:7px 12px;direction:ltr}
+:focus-visible{outline:2px solid #ffc45c;outline-offset:2px}</style></head><body>
+<div id="live" hidden><span id="who"></span><button id="stop">اقفله</button></div>
+<h1>صوّر الكود من الموبايل</h1><p>افتح «ريموت البيت» على الموبايل ودوس «صوّر الكود». مرة واحدة بس، وبعدها يفتح على طول.</p>
+<button id="other">اتحكم في كمبيوتر تاني من هنا</button><img id="qr" alt="كود الربط"><p id="codeline">من لاب؟ اكتب الكود ده فيه: <b id="code"></b></p><p id="net">بحاول أوصل للنت…</p>
+<section><label><input type="checkbox" id="auto">يشتغل لوحده مع الويندوز</label></section>
+<section id="devs" hidden><h2>الموبايلات المربوطة</h2><ul id="list"></ul></section>
+<details><summary>لو الموبايل مش بيوصل على نت الشريحة</summary><p>بعض الشبكات بتمنع الاتصال المباشر. اعمل TURN key من حساب Cloudflare (قسم Realtime) وحطه هنا.</p>
+<form id="turn"><input id="turnid" placeholder="Turn Token ID" aria-label="Turn Token ID"><input id="turntok" type="password" placeholder="API Token" aria-label="API Token"><button>احفظ وجرّب</button><p id="turnmsg" role="status"></p></form></details>
+<script src="mqtt.min.js"></script><script src="signal.js"></script><script src="host.js"></script></body></html>
