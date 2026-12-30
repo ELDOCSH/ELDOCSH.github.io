@@ -10,7 +10,7 @@ function win32() {
   const SendInput = u.func('uint32_t __stdcall SendInput(uint32_t n, void *p, int size)');
   const metric = u.func('int __stdcall GetSystemMetrics(int i)'), scan = u.func('uint32_t __stdcall MapVirtualKeyW(uint32_t c, uint32_t t)');
   const Point = koffi.struct({ x: 'int32_t', y: 'int32_t' }), at = u.func('__stdcall', 'WindowFromPoint', 'void*', [Point]), up = u.func('void* __stdcall GetParent(void* w)'), cls = u.func('int __stdcall GetClassNameW(void* w, void* buf, int n)');
-  const files = (x, y) => { let w = at({ x, y }); for (let i = 0; w && i < 6; i++, w = up(w)) { const b = Buffer.alloc(128), n = cls(w, b, 64); if (b.toString('utf16le', 0, n * 2) === 'SHELLDLL_DefView') return true; } return false; };   // the desktop or a folder's contents
+  const files = (x, y) => { let w = at({ x, y }); for (let i = 0; w && i < 6; i++, w = up(w)) { const b = Buffer.alloc(128), n = cls(w, b, 64); const c = b.toString('utf16le', 0, n * 2); files.seen.push(c); if (c === 'SHELLDLL_DefView') return true; } return false; }; files.seen = [];   // the desktop or a folder's contents
   return { files, send: list => SendInput(list.length, Buffer.concat(list), 40), metric, scan: vk => scan(vk, 0) };
 }
 /* rect() gives the shared monitor in physical pixels */
@@ -52,4 +52,4 @@ function create(rect, os = win32()) {
     } catch (e) { if (!(e instanceof TypeError)) throw e; }
   };
 }
-module.exports = { create };
+module.exports = { create, win32 };
