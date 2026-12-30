@@ -42,7 +42,7 @@ while time.time() - t < 420 and not js("live&&video.videoWidth>0"):
     if s != seen: print("link", int(time.time() - t), s); seen = s
     time.sleep(1)
 met = js("live&&video.videoWidth>0"); print("MEET", "PASS" if met else "NO", int(time.time() - t), "s", js("video.videoWidth+'x'+video.videoHeight+' '+$('ping').textContent")); time.sleep(4); js("if(!$('guide').hidden)$('gok').click()"); time.sleep(1); shot("phone-live")
-print("MEET codec", js("(async()=>{let o='';const s=await pc.getStats();s.forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')o=(s.get(r.codecId)||{}).mimeType+' '+r.decoderImplementation+' '+r.framesPerSecond+' fps'});return o})()"))
+time.sleep(6); print("MEET size", js("video.videoWidth+'x'+video.videoHeight")); print("MEET codec", js("(async()=>{let o='';const s=await pc.getStats();s.forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')o=(s.get(r.codecId)||{}).mimeType+' '+r.decoderImplementation+' '+r.framesPerSecond+' fps'});return o})()"))
 js("$('finger').click()"); time.sleep(1); shot("phone-finger"); js("$('finger').click();$('turn').click()"); time.sleep(3); ok(js("innerWidth>innerHeight"), "turns sideways"); shot("phone-wide"); js("$('turn').click()"); time.sleep(2)
 js("if(!$('guide').hidden)$('gok').click();leave()"); time.sleep(1)
 js("(()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;c.getContext('2d').fillRect(0,0,1280,720);home=()=>{};$('home').hidden=true;$('room').hidden=false;video.srcObject=c.captureStream(5);live=true;guide()})()")

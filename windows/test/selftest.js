@@ -39,6 +39,18 @@ module.exports = async (host, openViewer) => {
 )()`);
       console.log('picture by', how, '->', r, fps); if (!r.startsWith(how) && how === 'gdi') throw new Error('gdi did not work');
     }
+    { // a busy screen full of small text: size must hold, letters must stay letters
+      const m = new (require('electron').BrowserWindow)({ x: 0, y: 0, width: 1024, height: 768, frame: false, alwaysOnTop: true }); m.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
+      await m.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;background:#fff;font:13px Segoe UI;overflow:hidden"><div id=t style="width:60%;height:100%;overflow:hidden"></div><canvas id=c width=400 height=700 style="position:fixed;right:0;top:0"></canvas><script>t.textContent="The quick brown fox jumps over the lazy dog 0123456789 ".repeat(120);let i=0,g=c.getContext("2d");(function f(){i++;for(let k=0;k<60;k++){g.fillStyle="hsl("+(i*7+k*30)+" 80% 50%)";g.fillRect((k*53+i*9)%400,(k*97+i*5)%700,60,60)}requestAnimationFrame(f)})()</script>'));
+      for (const how of ['silent', 'gdi']) {
+        await host.webContents.executeJavaScript(`(async()=>{cfg.how='${how}';await capture();await swap(true)})()`); await wait(7000);
+        const edge = `(d,w,h)=>{let e=0,n=0;for(let y=10;y<h-10;y++)for(let x=10;x<w-10;x++){const i=(y*w+x)*4;e+=Math.abs(d[i+1]-d[i+5]);n++}return e/n}`;
+        const got = await js(`(async()=>{const g=async()=>{let r;(await pc.getStats()).forEach(s=>{if(s.type==='inbound-rtp'&&s.kind==='video')r=s});return r};const a=await g();await new Promise(r=>setTimeout(r,4000));const z=await g();const c=document.createElement('canvas');c.width=500;c.height=400;const x=c.getContext('2d');x.drawImage(video,0,0,500*video.videoWidth/${b.width},400*video.videoWidth/${b.width},0,0,500,400);return {w:video.videoWidth,fps:(z.framesDecoded-a.framesDecoded)/4,mbit:(z.bytesReceived-a.bytesReceived)*8/4e6,sharp:(${edge})(x.getImageData(0,0,500,400).data,500,400)}})()`);
+        const im = (await require('electron').desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: b.width, height: b.height } }))[0].thumbnail.crop({ x: 0, y: 0, width: 500, height: 400 }), d = im.toBitmap(), real = eval(edge)(d, 500, 400);
+        console.log('QUALITY', how, got.w + ' wide,', got.fps.toFixed(0), 'fps,', got.mbit.toFixed(1), 'Mbit/s, sharpness', (got.sharp / real * 100).toFixed(0) + '% of the real screen'); if (got.w !== b.width || got.sharp / real < .8) throw new Error('soft picture');
+      }
+      m.destroy();
+    }
     { // one tap on a folder inside a real Explorer window must open it
       const dir = path.join(app.getPath('temp'), 'rb-tap'); fs.mkdirSync(path.join(dir, 'inner'), { recursive: true }); const cp = require('child_process'); cp.spawn('explorer.exe', [dir]); await wait(6000);
       const koffi = require('koffi'), u = koffi.load('user32.dll'), find = u.func('void* __stdcall FindWindowW(str16 c, str16 t)'), pos = u.func('bool __stdcall SetWindowPos(void* w, void* a, int x, int y, int cx, int cy, uint32_t f)'); const w = find('CabinetWClass', null); console.log('explorer window', !!w);

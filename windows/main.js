@@ -3,7 +3,7 @@ const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, session, 
 const fs = require('fs'), path = require('path'), os = require('os'), { execFile } = require('child_process');
 const x = require('./extras'), net = require('./net');
 const WIN = process.platform === 'win32', TEST = process.argv.includes('--selftest'), TASK = 'RemoteElBeit';
-let win, viewer, tray, quitting = false, index = 0, sound = true, target = null, input = () => {}, blocker = null;
+let win, viewer, tray, quitting = false, index = 0, sound = true, onlySound = false, target = null, input = () => {}, blocker = null;
 app.setAppUserModelId('com.eldocsh.remotebeit');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
 if (TEST) app.setPath('userData', path.join(os.tmpdir(), 'rb-test-' + Date.now()));
@@ -60,7 +60,7 @@ function handlers() {
   h('qr', t => require('qrcode').toDataURL(t, { margin: 2, width: 580, errorCorrectionLevel: 'M' }));
   h('autostart', autostart);
   h('grab', async ({ n, how, audio }) => {
-    index = n | 0; sound = !!audio; const { s, n: count } = await pick(); if (how === 'gdi') return count;
+    index = n | 0; sound = !!audio; onlySound = how === 'sound'; const { s, n: count } = await pick(); if (how === 'gdi') return count;
     const err = await win.webContents.executeJavaScript(`grab(${JSON.stringify(String(how))},${JSON.stringify(s.id)})`, true); return err ? { err } : count;
   });
   h('gdi', on => { gdi?.postMessage('stop'); gdi = null; if (on) gdi = reader(f => win.webContents.send('frame', f)); });
@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
   if (WIN) input = require('./input').create(rect);
   handlers(); Menu.setApplicationMenu(null);
   const ses = session.fromPartition('persist:host');
-  ses.setDisplayMediaRequestHandler(async (_, cb) => { try { const { s } = await pick(); cb(WIN && sound ? { video: s, audio: 'loopback' } : { video: s }); } catch { cb({}); } });
+  ses.setDisplayMediaRequestHandler(async (_, cb) => { try { if (onlySound) return cb({ video: win.webContents.mainFrame, audio: 'loopback' }); const { s } = await pick(); cb(WIN && sound ? { video: s, audio: 'loopback' } : { video: s }); } catch { cb({}); } });
   const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
   win = new BrowserWindow({ width: 440, height: 780, show: false, icon, backgroundColor: '#ffb531', title: 'ريموت البيت', webPreferences: { preload: path.join(__dirname, 'preload.js'), session: ses, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());

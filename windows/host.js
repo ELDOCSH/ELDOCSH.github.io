@@ -41,6 +41,7 @@ const SOUND = { echoCancellation: false, noiseSuppression: false, autoGainContro
 const HOW = {
   full: () => media.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, cursor: 'never' }, audio: SOUND }),
   silent: () => media.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 }, cursor: 'never' } }),
+  sound: () => media.getDisplayMedia({ video: true, audio: SOUND }),
   gdi: null,
   old: id => media.getUserMedia({ video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxFrameRate: 60, maxWidth: 7680, maxHeight: 4320 } } }),
 };
@@ -48,14 +49,19 @@ window.grab = async (how, id) => {     // main calls this with a user gesture, w
   try { window.grabbed = await HOW[how](id); return ''; } catch (e) { return `${e.name}: ${e.message}`; }
 };
 /* frames read by gdi.js, turned into a video track */
-let gdiTrack = null, gdiOut = null, gdiFirst = null;
+let gdiHeight = 1080, gdiTrack = null, gdiOut = null, gdiFirst = null;
 async function plainCapture() {
   gdiTrack = new MediaStreamTrackGenerator({ kind: 'video' }); gdiOut = gdiTrack.writable.getWriter();
-  const first = new Promise((ok, no) => { gdiFirst = { ok, no }; setTimeout(no, 6000, new Error('no frame')); }); await rb.gdi(true); await first; return new MediaStream([gdiTrack]);
+  const first = new Promise((ok, no) => { gdiFirst = { ok, no }; setTimeout(no, 6000, new Error('no frame')); }); await rb.gdi(true); await first; return new MediaStream([gdiTrack, ...await justSound()]);
+}
+/* Windows only hands out its sound together with a picture, so ask for our own little window and keep the sound. */
+async function justSound() {
+  try { window.grabbed = null; const r = await Promise.race([rb.grab(monitor, 'sound', true), new Promise(ok => setTimeout(ok, 5000, { err: 'timeout' }))]); if (r.err) throw new Error(r.err); window.grabbed.getVideoTracks().forEach(t => t.stop()); return window.grabbed.getAudioTracks(); }
+  catch (e) { rb.log('no sound: ' + e.message); return []; }
 }
 rb.onframe(async f => {
   if (f.err) { gdiFirst?.no(new Error(f.err)); return; }
-  try { if (gdiOut) { const v = new VideoFrame(f.b, { format: 'BGRX', codedWidth: f.w, codedHeight: f.h, timestamp: Math.round(performance.now() * 1000) }); await gdiOut.write(v); gdiFirst?.ok(); } } catch (e) { gdiFirst?.no(e); }
+  gdiHeight = f.h; try { if (gdiOut) { const v = new VideoFrame(f.b, { format: 'BGRX', codedWidth: f.w, codedHeight: f.h, timestamp: Math.round(performance.now() * 1000) }); await gdiOut.write(v); gdiFirst?.ok(); } } catch (e) { gdiFirst?.no(e); }
   rb.gdiNext();
 });
 function letGoStream(s) { if (!s) return; s.getTracks().forEach(t => { t.onended = null; t.stop(); }); if (gdiTrack && s.getTracks().includes(gdiTrack)) { gdiTrack = gdiOut = null; rb.gdi(false); } }
@@ -63,7 +69,7 @@ function letGoStream(s) { if (!s) return; s.getTracks().forEach(t => { t.onended
 const shows = s => new Promise((ok, no) => { const v = document.createElement('video'); v.muted = true; const t = setTimeout(() => { v.srcObject = null; no(new Error('no frame')); }, 5000); v.onloadeddata = () => { clearTimeout(t); v.srcObject = null; ok(s); }; v.srcObject = s; v.play().catch(() => {}); });
 function capture() {
   return capturing ||= (async () => {
-    const why = []; const order = [cfg.how, ...Object.keys(HOW)].filter((h, i, a) => h && h in HOW && a.indexOf(h) === i);
+    const why = []; const order = [cfg.how, ...Object.keys(HOW)].filter((h, i, a) => h && h !== 'sound' && h in HOW && a.indexOf(h) === i);
     for (let round = 0; round < 3; round++) for (const how of order) {
       let s = null;
       try {
@@ -86,13 +92,20 @@ async function swap(have) {         // another monitor, or the picture ended (lo
 }
 async function hint(p) {
   const v = p.senders.video, t = v.track; if (!t) return;
-  t.contentHint = p.q === 'sharp' ? 'detail' : 'motion';
+  // "text" keeps every pixel: when the line or the computer is short of power, frames are dropped, never sharpness.
+  t.contentHint = 'text';
   const c = v.getParameters(); if (!c.encodings?.length) return;
-  c.degradationPreference = { auto: 'balanced', fast: 'maintain-framerate', sharp: 'maintain-resolution' }[p.q];
-  const h = t.getSettings().height || 1080;
-  Object.assign(c.encodings[0], { maxBitrate: { auto: 12e6, fast: 3e6, sharp: 20e6 }[p.q], maxFramerate: p.q === 'fast' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1 });
-  await v.setParameters(c).catch(() => {});
+  c.degradationPreference = 'maintain-resolution';
+  const h = t === gdiTrack ? gdiHeight : t.getSettings().height || 1080;
+  Object.assign(c.encodings[0], { maxBitrate: { auto: 25e6, fast: 6e6, sharp: 50e6 }[p.q], maxFramerate: p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
+  await v.setParameters(c).catch(e => rb.log('quality ' + e.message));
 }
+/* one line in the log now and then, enough to see why a picture is slow or soft */
+setInterval(async () => {
+  if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
+  const b = Math.round((o.bytesSent - (p.sent || 0)) * 8 / 10000 / 1000 * 10) / 10; p.sent = o.bytesSent;
+  rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
+}, 10000);
 
 /* ---- a phone calls ---- */
 async function hello(id, m, at) {
@@ -100,7 +113,7 @@ async function hello(id, m, at) {
   let p = peers.get(m.sid); const to = at.replace(/h$/, 'c-' + m.sid);
   if (m.t === 'who') { if (id === 'acct') signal.send(to, id, { t: 'here', sid: m.sid, pc: cfg.room, name: cfg.name }); return; }
   if (m.t === 'hello' && m.pc && m.pc !== cfg.room) return;
-  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=5000') }).catch(() => end(p)); return; }
+  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=8000') }).catch(() => end(p)); return; }
   if (m.t !== 'hello') return;
   if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
   for (const o of peers.values()) if (o !== active && o.id === id && o.dev === m.dev) end(o);
