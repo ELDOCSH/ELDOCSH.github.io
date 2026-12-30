@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         if (!"appassets.androidplatform.net".equals(r.getUrl().getHost())) return null;
         String name = r.getUrl().getLastPathSegment();
         try {
-          String type = name.endsWith(".js") ? "text/javascript" : name.endsWith(".html") ? "text/html" : "application/octet-stream";
+          String type = name.endsWith(".js") ? "text/javascript" : name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
           return new WebResourceResponse(type, "utf-8", getAssets().open(name));
         } catch (IOException | NullPointerException e) {
           return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(), null);

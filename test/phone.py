@@ -21,6 +21,7 @@ def js(e):
             return r["result"]["result"].get("value")
 def ok(c, t): print("ok  " if c else "FAIL", t); assert c, t
 ok(js("typeof RTCPeerConnection==='function'&&isSecureContext&&!!crypto.subtle"), "WebRTC and encryption available")
+ok(js("document.fonts.load('700 20px Alexandria','كمبيوتر').then(f=>f.length>0&&getComputedStyle($('home')).backgroundColor==='rgb(255, 181, 49)')"), "design and typeface load")
 ok(js("!!Native&&!desktop"), "phone mode: " + js("Native.name()")); shot("phone-home")
 js("Native.clipSet('hello')"); time.sleep(1); ok(js("Native.clipGet()") is None, "own copy is not echoed")
 data = base64.b64encode(b"x" * 1000).decode()

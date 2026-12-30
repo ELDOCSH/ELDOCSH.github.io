@@ -22,6 +22,8 @@ module.exports = async (host, openViewer) => {
     console.log('relays later:', await host.webContents.executeJavaScript('signal.clients.map(c=>c.connected)'), 'audio tracks', await host.webContents.executeJavaScript('stream.getAudioTracks().length'));
     // 1.1: clipboard, files and relative movement on real Windows
     const { clipboard } = require('electron'), fs = require('fs'), path = require('path'), X = require('../extras');
+    const looks = "document.fonts.load('700 20px Alexandria','كمبيوتر').then(f=>f.length>0)"; if (!await js(looks) || !await host.webContents.executeJavaScript(looks) || await js("getComputedStyle($('home')).backgroundColor") !== 'rgb(255, 181, 49)') throw new Error('design did not load'); console.log('files both: design loads');
+    require('fs').writeFileSync('host-shot.png', (await host.webContents.capturePage()).toPNG());
     await js("$('gok').click();set.seen=true"); phone.webContents.session.on('will-download', (_, i) => { const f = path.join(app.getPath('temp'), 'rb-down.bin'); i.setSavePath(f); i.once('done', (_, st) => { global.down = st === 'completed' && f; }); });
     await wait(1200); await clipboard.writeText('نسخة من ويندوز'); await until(() => js("clipLast==='نسخة من ويندوز'"), 8000, 'clipboard from PC');
     await js("send({t:'clip',s:'from phone'})"); await until(async () => await clipboard.readText() === 'from phone', 5000, 'clipboard to PC'); console.log('clipboard both ways ok');
