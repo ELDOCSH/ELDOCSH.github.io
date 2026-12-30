@@ -92,7 +92,8 @@ window.back = () => { if (eye) { shut(); home(); return true; } if (!$('room').h
 let pcinfo, want = false, signal, sid, pc, moves, ctl, live = false, tries = 0, timer, again, n = 0, locked = false, since = 0, failed = false;
 const LOCK = 'الكمبيوتر على شاشة القفل. لازم حد يفتحه من البيت.';
 function say(text, button, fn) { note.textContent = text || ''; note.hidden = !text; if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = fn; note.append(b); } }
-function enter(p) { quiet(); pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; turnPhone(); if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
+let wasLive = false;
+function enter(p) { quiet(); wasLive = false; pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; turnPhone(); if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
 function leave(text) { winKb(false); typer.blur(); snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
 function drop() {
   clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; if (!want) { signal?.close(); signal = null; }
@@ -101,8 +102,8 @@ function drop() {
 function retry(quick) {
   drop(); if (!want) return;
   const long = Date.now() - since > 25000;
-  if (since > Date.now()) {} else if (!video.srcObject && long) say(failed ? 'الكمبيوتر رد، بس الشبكة مانعة الجهازين يوصلوا لبعض. اقفل أي VPN على الاتنين وجرّب واي فاي البيت.' : signal && !signal.online() ? 'الموبايل نفسه مش واصل للسيرفرات. شوف النت أو اقفل الـ VPN.' : 'الموبايل واصل، بس الكمبيوتر مش بيرد. اتأكد إن البرنامج عليه مكتوب فيه «جاهز»، ولو الكود اتغير صوّره تاني.', 'رجوع', () => leave());
-  else if (video.srcObject) say('النت قطع، برجّع الاتصال…');
+  if (since > Date.now()) {} else if (!wasLive && long) say(failed ? 'الكمبيوتر شغال ورد، بس شبكة الموبايل مانعة الاتصال المباشر. محتاج سيرفر وسيط: على الكمبيوتر افتح «التحكم من بره البيت» في ريموت البيت.' : signal && !signal.online() ? 'الموبايل نفسه مش واصل للسيرفرات. شوف النت أو اقفل الـ VPN.' : 'الموبايل واصل، بس الكمبيوتر مش بيرد. اتأكد إن البرنامج عليه مكتوب فيه «جاهز»، ولو الكود اتغير صوّره تاني.', 'رجوع', () => leave());
+  else if (wasLive) say('النت قطع، برجّع الاتصال…');
   timer = setTimeout(connect, quick ? 50 : Math.min(4000, 400 * 2 ** tries++));
 }
 let stage1 = '';
@@ -122,12 +123,12 @@ function connect() {
 let inbox = null;
 /* where the connection stands, in words: this is what tells a network problem from a computer that is off */
 const STEP = { net: 'بوصل الموبايل بالنت…', ask: 'بنادي على ', wait: 'الكمبيوتر رد، بيجهّز…', join: 'الكمبيوتر رد، بفتح الشاشة…' };
-function step(k) { if (stage1 === k || live || video.srcObject || since > Date.now()) return; stage1 = k; if (Date.now() - since < 25000 || k !== 'ask' && k !== 'net') say(STEP[k] + (k === 'ask' ? pcinfo.name + '…' : '')); }
+function step(k) { if (stage1 === k || live || wasLive || since > Date.now()) return; stage1 = k; if (Date.now() - since < 25000 || k !== 'ask' && k !== 'net') say(STEP[k] + (k === 'ask' ? pcinfo.name + '…' : '')); }
 /* Android hides the phone's own Wi-Fi address behind a made-up ".local" name that Windows often
    cannot look up, so put the real address back. */
 function realIp(sdp) { let ip; try { ip = window.Native?.ip(); } catch {} return ip ? sdp.replace(/(a=candidate:\S+ \d udp \d+ )\S+\.local /gi, '$1' + ip + ' ') : sdp; }
 async function accept(m, me, info, to) {
-  const p = pc = new RTCPeerConnection({ iceServers: m.ice || STUN });
+  const p = pc = new RTCPeerConnection({ iceServers: m.ice || STUN, iceTransportPolicy: window.RB_RELAY ? 'relay' : 'all' });
   p.ontrack = e => {
     try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {}
     if (e.track.kind === 'video') { video.srcObject = new MediaStream([e.track]); video.play().catch(() => {}); } else { $('sound').srcObject = new MediaStream([e.track]); $('sound').play().catch(() => {}); }   // apart, so sound never holds the picture back
@@ -141,7 +142,7 @@ async function accept(m, me, info, to) {
     if (e.channel.label.startsWith('down:')) return take(e.channel);
     if (e.channel.label === 'm') { moves = e.channel; return; }
     ctl = e.channel; ctl.onmessage = x => message(JSON.parse(x.data)); ctl.onclose = () => { if (p === pc) retry(true); };
-    const up = () => { if (p !== pc) return; clearTimeout(timer); clearInterval(again); live = true; tries = 0; failed = false; heard = Date.now(); stage1 = ''; send({ t: 'q', v: set.q }); send({ t: 'clipon', v: set.clip }); clipOut(); waker?.close(); if (!set.seen) guide(); };
+    const up = () => { if (p !== pc) return; clearTimeout(timer); clearInterval(again); live = wasLive = true; tries = 0; failed = false; heard = Date.now(); stage1 = ''; send({ t: 'q', v: set.q }); send({ t: 'clipon', v: set.clip }); clipOut(); waker?.close(); if (!set.seen) guide(); };
     ctl.readyState === 'open' ? up() : ctl.onopen = up;
   };
   await p.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await p.setLocalDescription(await p.createAnswer()); await gathered(p, 2500);

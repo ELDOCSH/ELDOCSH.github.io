@@ -11,7 +11,7 @@ async function boot() {
   if (!cfg.room) { cfg = { ...cfg, room: rand(16), devices: [] }; await save(); }
   await newPair();
   signal = new Signal(topics(), keyOf, hello, () => status());
-  $('auto').checked = await rb.autostart(); $('turnid').value = cfg.turn?.id || '';
+  $('auto').checked = await rb.autostart(); $('turnurl').value = cfg.turn?.url || cfg.turn?.id || ''; $('turnuser').value = cfg.turn?.user || '';
   devices(); me();
 }
 function me() { $('login').hidden = !!cfg.acct; $('me').hidden = !cfg.acct; if (cfg.acct) $('mename').textContent = cfg.acct.name; }
@@ -99,13 +99,14 @@ async function hint(p) {
   const c = v.getParameters(); if (!c.encodings?.length) return;
   c.degradationPreference = 'maintain-resolution';
   const h = t === gdiTrack ? gdiHeight : t.getSettings().height || 1080;
-  Object.assign(c.encodings[0], { maxBitrate: { auto: 25e6, fast: 6e6, sharp: 50e6 }[p.q], maxFramerate: p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
+  Object.assign(c.encodings[0], { maxBitrate: { auto: 25e6, fast: 6e6, sharp: 50e6 }[p.q] / (p.relayed ? 4 : 1), maxFramerate: p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
   await v.setParameters(c).catch(e => rb.log('quality ' + e.message));
 }
 /* one line in the log now and then, enough to see why a picture is slow or soft */
 setInterval(async () => {
   if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
   const b = Math.round((o.bytesSent - (p.sent || 0)) * 8 / 10000 / 1000 * 10) / 10; p.sent = o.bytesSent;
+  const far = [pair?.localCandidateId, pair?.remoteCandidateId].some(i => s.get(i)?.candidateType === 'relay'); if (far !== !!p.relayed) { p.relayed = far; hint(p); }
   rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} via ${s.get(pair?.localCandidateId)?.candidateType}/${s.get(pair?.remoteCandidateId)?.candidateType} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
 }, 10000);
 
@@ -124,14 +125,14 @@ async function hello(id, m, at) {
   status('موبايل بينادي: ' + p.name + '…');
   try {
     // Answer straight away; the picture joins as soon as Windows hands it over.
-    const ice = [...STUN, ...await rb.turn()], s = stream; if (!s) capture().then(() => swap(true)).catch(e => { rb.log('screen failed ' + e.message); status('الويندوز رفض تصوير الشاشة'); tell(p, { t: 'nopic' }); });
+    const ice = [...STUN, ...await relays(cfg.turn)], s = stream; if (!s) capture().then(() => swap(true)).catch(e => { rb.log('screen failed ' + e.message); status('الويندوز رفض تصوير الشاشة'); tell(p, { t: 'nopic' }); });
     if (!peers.has(p.sid)) return;
-    const pc = p.pc = new RTCPeerConnection({ iceServers: ice });
+    const pc = p.pc = new RTCPeerConnection({ iceServers: ice, iceTransportPolicy: window.RB_RELAY ? 'relay' : 'all' });
     for (const k of ['video', 'audio']) {     // separate streams: the picture must not wait for the sound
       const x = pc.addTransceiver(s?.getTracks().find(t => t.kind === k) || k, { direction: 'sendonly', streams: [new MediaStream()] }); p.senders[k] = x.sender;
       if (k === 'video') { const c = RTCRtpSender.getCapabilities('video').codecs, h = c.filter(o => /h264/i.test(o.mimeType) && /packetization-mode=1/.test(o.sdpFmtpLine)); try { x.setCodecPreferences([...h, ...c.filter(o => !h.includes(o) && !/av1|vp9/i.test(o.mimeType))]); } catch {} }   // H.264 runs on the graphics card
     }
-    pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') { status('الموبايل نادى، بس الشبكة منعت الاتصال'); const k = t => [...new Set((t || '').match(/typ \w+/g))].join(' '); rb.log('blocked: here ' + k(pc.localDescription?.sdp) + ', there ' + k(pc.remoteDescription?.sdp)); } if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
+    pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') { status('الموبايل نادى، بس الشبكة منعت الاتصال'); if (!cfg.turn) { $('outside').open = true; $('needturn').hidden = false; } const k = t => [...new Set((t || '').match(/typ \w+/g))].join(' '); rb.log('blocked: here ' + k(pc.localDescription?.sdp) + ', there ' + k(pc.remoteDescription?.sdp)); } if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
     const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
     p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
     pc.ondatachannel = e => receive(p, e.channel);
@@ -222,11 +223,24 @@ $('login').onsubmit = async e => {
 $('logout').onclick = async () => { cfg.acct = null; for (const p of [...peers.values()]) if (p.id === 'acct') { tell(p, { t: 'replaced' }); setTimeout(() => end(p), 200); } await save(); signal.relisten(topics()); me(); };
 $('stop').onclick = () => { if (active) { tell(active, { t: 'replaced' }); const a = active; setTimeout(() => end(a), 200); } };
 $('auto').onchange = async e => { e.target.disabled = true; e.target.checked = await rb.autostart(e.target.checked); e.target.disabled = false; };
+/* the go-between for networks that forbid a direct link. It carries the picture still encrypted. */
+const relays = async t => t?.url ? [{ urls: ['udp', 'tcp'].map(x => `turn:${t.url}?transport=${x}`), username: t.user, credential: t.pass }] : rb.turn();
 $('turn').onsubmit = async e => {
-  e.preventDefault(); const id = $('turnid').value.trim(), token = $('turntok').value.trim();
-  cfg.turn = id ? { id, token: token || cfg.turn?.token || '' } : null; await save();
-  $('turnmsg').textContent = !id ? 'اتشال.' : (await rb.turn()).length ? 'شغال.' : 'البيانات مش مظبوطة. راجعها.';
+  e.preventDefault(); const url = $('turnurl').value.trim().replace(/^turns?:(\/\/)?/i, '').replace(/[?/].*$/, ''), user = $('turnuser').value.trim(), pass = $('turnpass').value.trim() || cfg.turn?.pass || cfg.turn?.token || '', b = $('turn').querySelector('button');
+  if (!url) { cfg.turn = null; await save(); $('turnmsg').textContent = 'اتشال.'; return; }
+  // a name with a dot is a server; anything else is a Cloudflare key id
+  const t = url.includes('.') ? { url: /:\d+$/.test(url) ? url : url + ':3478', user, pass } : { id: url, token: pass };
+  b.disabled = true; $('turnmsg').textContent = 'بجرّبه…'; const before = cfg.turn; cfg.turn = t; await save();
+  const ice = await relays(t), ok = ice.length && await relayWorks(ice); b.disabled = false; rb.log('relay test ' + !!ok);
+  if (!ok) { cfg.turn = before || null; await save(); $('turnmsg').textContent = 'ما اشتغلش. راجع العنوان والاسم والباسورد، وانسخهم زي ما هما.'; return; }
+  $('turnpass').value = ''; $('needturn').hidden = true; $('turnmsg').textContent = 'شغال. دلوقتي جرّب من نت الشريحة.';
 };
+function relayWorks(ice) {
+  return new Promise(ok => {
+    const p = new RTCPeerConnection({ iceServers: ice, iceTransportPolicy: 'relay' }), done = v => { clearTimeout(t); p.close(); ok(v); }, t = setTimeout(done, 9000, false);
+    p.onicecandidate = e => { if (e.candidate?.type === 'relay') done(true); }; p.createDataChannel('x'); p.createOffer().then(o => p.setLocalDescription(o)).catch(() => done(false));
+  });
+}
 $('wakeset').onclick = async () => { $('wakeset').disabled = true; $('wakemsg').textContent = 'لحظة…'; $('wakemsg').textContent = await rb.wakeSetup(); $('wakeset').disabled = false; };
 $('nolock').onclick = async () => { $('wakemsg').textContent = await rb.noLock() ? 'تمام. مش هيطلب باسورد لما يصحى من السليب.' : 'الويندوز رفض التغيير.'; };
 $('other').onclick = () => rb.viewer();
