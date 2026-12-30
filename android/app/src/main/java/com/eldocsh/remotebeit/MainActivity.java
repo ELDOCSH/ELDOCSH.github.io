@@ -9,6 +9,7 @@ import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -80,6 +81,7 @@ public class MainActivity extends Activity {
     clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
     clips.addPrimaryClipChangedListener(() -> { if (hasWindowFocus()) web.evaluateJavascript("window.clipChanged&&clipChanged()", null); });
     web.setWebChromeClient(new WebChromeClient() {
+      @Override public Bitmap getDefaultVideoPoster() { return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); }
       @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
         if (choosing != null) choosing.onReceiveValue(null);
         choosing = cb;
@@ -115,6 +117,17 @@ public class MainActivity extends Activity {
     private final Map<String, Download> open = new ConcurrentHashMap<>();
 
     @JavascriptInterface public String name() { return Build.MANUFACTURER + " " + Build.MODEL; }
+
+    /** This phone's own address on the Wi-Fi, or empty when it is not on one. */
+    @JavascriptInterface public String ip() {
+      try {
+        for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+          if (!n.isUp() || n.isLoopback() || !(n.getName().startsWith("wlan") || n.getName().startsWith("eth"))) continue;
+          for (InetAddress a : Collections.list(n.getInetAddresses())) if (a instanceof Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
+        }
+      } catch (SocketException | RuntimeException ignored) { }
+      return "";
+    }
 
     @JavascriptInterface public void dim(boolean on) {
       runOnUiThread(() -> {

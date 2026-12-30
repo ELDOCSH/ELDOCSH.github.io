@@ -1,14 +1,17 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, screen, session, desktopCapturer, powerSaveBlocker, powerMonitor, safeStorage, nativeImage } = require('electron');
 const fs = require('fs'), path = require('path'), os = require('os'), { execFile } = require('child_process');
-const x = require('./extras');
+const x = require('./extras'), net = require('./net');
 const WIN = process.platform === 'win32', TEST = process.argv.includes('--selftest'), TASK = 'RemoteElBeit';
 let win, viewer, tray, quitting = false, index = 0, sound = true, target = null, input = () => {}, blocker = null;
 app.setAppUserModelId('com.eldocsh.remotebeit');
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
 if (TEST) app.setPath('userData', path.join(os.tmpdir(), 'rb-test-' + Date.now()));
 if (!TEST && !app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { win?.show(); win?.focus(); });
+
+const logs = [];     // no keys or addresses go in here
+function log(s) { logs.push(new Date().toISOString().slice(0, 19) + ' ' + String(s).slice(0, 300)); if (logs.length > 300) logs.shift(); try { fs.writeFileSync(path.join(app.getPath('userData'), 'log.txt'), logs.join('\r\n')); } catch {} if (TEST) console.log('log:', s); }
 
 /* ---- settings, encrypted for this Windows user ---- */
 const file = () => path.join(app.getPath('userData'), 'config.bin');
@@ -69,6 +72,7 @@ function handlers() {
     const r = WIN && await ps(x.WAKE); if (!r) return 'الويندوز رفض التغيير.'; const [n, wired] = r.split(' ');
     return n === '0' ? 'كارت النت مش بيدعم التشغيل من بعيد، أو محتاج تعريفه الأصلي.' : wired === 'True' ? 'الويندوز جاهز. فاضل إعداد BIOS.' : 'اتجهز، بس الكمبيوتر على واي فاي. غالباً مش هيشتغل غير بكابل.';
   });
+  h('ports', s => net.addPorts(String(s))); ipcMain.on('log', (e, s) => { if (e.sender === win.webContents) log(s); });
   h('nolock', async () => !!(WIN && await ps(x.NOLOCK)));
   const on = (n, f) => ipcMain.on(n, (e, v) => { if (e.sender === win.webContents) f(v); });
   on('clip', x.clip.set); on('f-shut', x.file.shut); on('power', v => { if (!TEST) x.power(v); });
@@ -100,13 +104,15 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('render-process-gone', () => { input({ t: 'up' }); win.reload(); });
   win.on('close', e => { if (!quitting && !TEST) { e.preventDefault(); win.hide(); } });
+  win.webContents.setWebRTCUDPPortRange(net.PORTS);
   await win.loadFile(path.join(__dirname, 'host.html'));
   if (TEST) return require('./test/selftest')(win, openViewer);
   if (!process.argv.includes('--hidden')) win.show();
   tray = new Tray(icon.resize({ width: 16, height: 16 })); tray.setToolTip('ريموت البيت'); tray.on('click', () => win.show());
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'افتح', click: () => win.show() }, { label: 'اتحكم في كمبيوتر تاني', click: () => openViewer() }, { label: 'اقفل البرنامج', click: () => { quitting = true; input({ t: 'up' }); app.quit(); } }]));
+  if (WIN) net.firewall(process.execPath).then(ok => log('firewall rule ' + ok)); net.router(log); setInterval(() => net.router(log), 50 * 60000);
   powerSaveBlocker.start('prevent-app-suspension');
   powerMonitor.on('lock-screen', () => win.webContents.send('lock', true)); powerMonitor.on('unlock-screen', () => win.webContents.send('lock', false));
-  powerMonitor.on('resume', () => win.webContents.send('wake'));
+  powerMonitor.on('resume', () => { win.webContents.send('wake'); setTimeout(() => net.router(log), 8000); });
 });
 app.on('window-all-closed', () => { if (TEST) app.quit(); });

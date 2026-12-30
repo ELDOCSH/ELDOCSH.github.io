@@ -14,11 +14,22 @@ jobs:
       - run: npm ci
       - run: npm run selftest
         env: { RB_TESTFILE: "${{ github.workspace }}\\windows\\client\\jsQR.js" }
-        timeout-minutes: 4
+        timeout-minutes: 5
       - run: npm run dist
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: windows/dist/RemoteElBeit-Setup.exe, if-no-files-found: error }
+  meet:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: windows } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run selftest
+        env: { RB_TESTFILE: "${{ github.workspace }}\\windows\\client\\jsQR.js", RB_MEET: "TEST${{ github.run_id }}" }
+        timeout-minutes: 18
   android:
     runs-on: ubuntu-latest
     steps:
@@ -41,6 +52,7 @@ jobs:
       - run: gradle -p android :app:assembleDebug --no-daemon
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env: { RB_MEET: "TEST${{ github.run_id }}" }
         with:
           api-level: 34
           target: google_apis

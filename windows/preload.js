@@ -7,5 +7,6 @@ c.exposeInMainWorld('rb', {
   macs: () => i.invoke('macs'), clip: s => i.send('clip', s), power: v => i.send('power', v), wakeSetup: () => i.invoke('wakesetup'), noLock: () => i.invoke('nolock'),
   fileOpen: n => i.invoke('f-open', n), fileWrite: (id, d) => i.invoke('f-write', { id, d }), fileEnd: (id, ok) => i.invoke('f-end', { id, ok }),
   filePick: () => i.invoke('f-pick'), fileRead: id => i.invoke('f-read', id), fileShut: id => i.send('f-shut', id),
+  log: s => i.send('log', String(s)), openPorts: s => i.invoke('ports', s),
   onclip: f => i.on('clip', (_, s) => f(s)), onlock: f => i.on('lock', (_, v) => f(v)), onwake: f => i.on('wake', () => f()),
 });

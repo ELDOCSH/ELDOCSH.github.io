@@ -14,11 +14,11 @@ details p{font-size:14px;margin-bottom:10px}details button{min-height:46px;paddi
 :focus-visible{outline-color:var(--plum)}</style></head><body>
 <div id="live" hidden><span id="who"></span><button id="stop">اقفله</button></div>
 <div id="set"><h1>صوّر الكود من الموبايل</h1><img id="qr" alt="كود الربط"><p>أو اكتبه على اللاب<b id="code"></b></p></div><div id="foot"></div>
-<p id="net">بحاول أوصل للنت…</p>
+<p id="net" role="status">بحاول أوصل للنت…</p>
 <button id="other" data-i="laptop"><span>اتحكم في كمبيوتر تاني من هنا</span></button>
 <div class="rows"><section id="devs" hidden><h2>الأجهزة المربوطة</h2><ul id="list"></ul></section>
 <label><span>يشتغل لوحده مع الويندوز</span><input type="checkbox" id="auto" role="switch"></label>
 <details><summary>تشغيل الكمبيوتر وهو مقفول أو سليب</summary><p>محتاج كابل نت، وجهاز تاني شغال في البيت على نفس الراوتر (موبايل قديم أو لاب) عليه «ريموت البيت». وفعّل Wake on LAN من إعدادات BIOS.</p><button id="wakeset">جهّز الويندوز</button><p>لو بتستخدم السليب، تقدر تلغي الباسورد بعده. بس كده أي حد قدام الجهاز يقدر يفتحه.</p><button id="nolock">ما يطلبش باسورد بعد السليب</button><p id="wakemsg" role="status"></p></details>
 <details><summary>الموبايل مش بيوصل على نت الشريحة؟</summary><p>بعض الشبكات بتمنع الاتصال المباشر. اعمل TURN key من حساب Cloudflare (قسم Realtime) وحطه هنا.</p>
 <form id="turn"><input id="turnid" placeholder="Turn Token ID" aria-label="Turn Token ID"><input id="turntok" type="password" placeholder="API Token" aria-label="API Token"><button>احفظ وجرّب</button><p id="turnmsg" role="status"></p></form></details></div>
-<script src="client/icons.js"></script><script src="mqtt.min.js"></script><script src="signal.js"></script><script src="host.js"></script></body></html>
+<script src="client/icons.js"></script><script src="mqtt.min.js"></script><script src="client/schnorr.min.js"></script><script src="signal.js"></script><script src="host.js"></script></body></html>

@@ -10,9 +10,14 @@ async function boot() {
   cfg = await rb.load();
   if (!cfg.room) { cfg = { ...cfg, room: rand(16), devices: [] }; await save(); }
   await newPair();
-  signal = new Signal(topics(), keyOf, hello, on => { $('net').textContent = on ? 'جاهز ومستني الموبايل' : 'بحاول أوصل للنت…'; $('net').className = on ? 'ok' : ''; });
+  signal = new Signal(topics(), keyOf, hello, () => status());
   $('auto').checked = await rb.autostart(); $('turnid').value = cfg.turn?.id || '';
   devices();
+}
+let statusT;
+function status(text) {     // a passing event for a few seconds, then back to whether we can be reached
+  clearTimeout(statusT); if (text) { rb.log(text); statusT = setTimeout(status, 12000); }
+  $('net').textContent = text || (signal?.online() ? 'جاهز ومستني الموبايل' : 'بحاول أوصل للنت…');
 }
 const save = () => rb.save(cfg);
 async function newPair() {
@@ -39,7 +44,7 @@ function capture() {
   return capturing ||= (async () => {
     for (let i = 0; ; i++) {
       try {
-        mons = await rb.grab(monitor, i < 2); const s = window.grabbed, old = stream; stream = s;
+        mons = await Promise.race([rb.grab(monitor, i < 2), new Promise((_, no) => setTimeout(no, 15000, new Error('timeout')))]); const s = window.grabbed, old = stream; stream = s;
         s.getVideoTracks()[0].onended = () => { if (stream === s) { stream = null; if (peers.size) swap(); } };
         old?.getTracks().forEach(t => { t.onended = null; t.stop(); });
         return s;
@@ -47,8 +52,8 @@ function capture() {
     }
   })().finally(() => { capturing = null; });
 }
-async function swap() {         // another monitor, or the picture ended (lock screen, resolution change)
-  const s = await capture();
+async function swap(have) {         // another monitor, or the picture ended (lock screen, resolution change)
+  const s = have ? stream : await capture(); if (!s) return;
   for (const p of peers.values()) for (const t of s.getTracks()) { const x = p.senders[t.kind]; if (x) await x.replaceTrack(t); }
   if (active) { hint(active); tell(active, { t: 's', locked, mons }); }
 }
@@ -72,20 +77,22 @@ async function hello(id, m, at) {
   for (const o of peers.values()) if (o !== active && o.id === id) end(o);
   p = { sid: m.sid, id, name: String(m.name || 'موبايل').slice(0, 40), key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
   clearTimeout(idle); p.timer = setTimeout(() => end(p), 25000);
+  status('موبايل بينادي: ' + p.name + '…');
   try {
-    const ice = [...STUN, ...await rb.turn()], s = stream || await capture();
+    // Answer straight away; the picture joins as soon as Windows hands it over.
+    const ice = [...STUN, ...await rb.turn()], s = stream; if (!s) capture().then(() => swap(true)).catch(e => { status('الويندوز رفض تصوير الشاشة: ' + e.message); });
     if (!peers.has(p.sid)) return;
     const pc = p.pc = new RTCPeerConnection({ iceServers: ice });
-    for (const t of s.getTracks()) p.senders[t.kind] = pc.addTransceiver(t, { direction: 'sendonly', streams: [s] }).sender;
-    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
+    const ms = new MediaStream(); for (const k of ['video', 'audio']) p.senders[k] = pc.addTransceiver(s?.getTracks().find(t => t.kind === k) || k, { direction: 'sendonly', streams: [ms] }).sender;
+    pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') status('الموبايل نادى، بس الشبكة منعت الاتصال'); if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
     const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
     p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
     pc.ondatachannel = e => receive(p, e.channel);
     p.ctl.onclose = () => end(p); p.ctl.onopen = () => opened(p);
     await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 2500);
-    p.offer = { t: 'offer', sid: p.sid, sdp: pc.localDescription.sdp, ice };
+    p.offer = { t: 'offer', sid: p.sid, sdp: await rb.openPorts(pc.localDescription.sdp), ice };
     signal.send(to, id, p.offer);
-  } catch (e) { console.error(e); end(p); }
+  } catch (e) { rb.log('offer failed ' + e.message); end(p); }
 }
 async function opened(p) {
   clearTimeout(p.timer); const old = active; active = p;

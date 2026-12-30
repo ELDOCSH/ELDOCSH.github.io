@@ -33,6 +33,14 @@ module.exports = async (host, openViewer) => {
     await js('moveTo(.5,.5)'); await wait(600); const q0 = screen.getCursorScreenPoint(); await js('turn(60,-40)'); await wait(600); const q1 = screen.getCursorScreenPoint(); console.log('relative move', q1.x - q0.x, q1.y - q0.y); if (q1.x <= q0.x || q1.y >= q0.y) throw new Error('relative move');
     const parse = s => new Promise(ok => require('child_process').execFile('powershell.exe', ['-NoProfile', '-Command', '$e=$null;[void][System.Management.Automation.Language.Parser]::ParseInput([Console]::In.ReadToEnd(),[ref]$null,[ref]$e);$e.Count'], (e, o) => ok(o.trim())).stdin.end(s));
     console.log('scripts parse errors', await parse(X.WAKE), await parse(X.NOLOCK), 'macs', X.macs().length); X.wol(JSON.stringify(X.macs())); await wait(1500);
+    console.log('candidates', [...(await host.webContents.executeJavaScript("(async()=>{const p=new RTCPeerConnection({iceServers:STUN});p.createDataChannel('x');await p.setLocalDescription(await p.createOffer());await gathered(p,3000);return p.localDescription.sdp})()")).matchAll(/udp \d+ \S+ (\d+) typ (\S+)/g)].map(m => m[2] + ':' + m[1]).join(' '), 'mdns', (await host.webContents.executeJavaScript("(async()=>{const p=new RTCPeerConnection();p.createDataChannel('x');await p.setLocalDescription(await p.createOffer());await gathered(p,2000);return p.localDescription.sdp})()")).includes('.local'));
+    if (process.env.RB_MEET) {
+      await js('leave()'); await wait(1500);
+      await host.webContents.executeJavaScript(`(async()=>{typed=await fromCode(${JSON.stringify(process.env.RB_MEET)});signal.relisten(topics())})()`);
+      console.log('waiting for the phone'); const n = await host.webContents.executeJavaScript('cfg.devices.length');
+      const met = await until(() => host.webContents.executeJavaScript(`cfg.devices.length>${n}&&!!active`), 900000, 'phone').catch(() => false);
+      console.log('REAL PHONE', met ? 'CONNECTED' : 'did not connect', met ? await host.webContents.executeJavaScript("(async()=>{let o='';const s=await active.pc.getStats();s.forEach(r=>{if(r.type==='candidate-pair'&&r.nominated)o=s.get(r.localCandidateId)?.candidateType+' '+s.get(r.remoteCandidateId)?.candidateType});return o})()") : ''); await wait(20000);
+    }
     console.log('SELFTEST PASS'); app.exit(0);
   } catch (e) { console.log('SELFTEST FAIL', e.message); app.exit(1); }
 };

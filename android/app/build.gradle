@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
   namespace 'com.eldocsh.remotebeit'
   compileSdk 34
-  defaultConfig { applicationId 'com.eldocsh.remotebeit'; minSdk 26; targetSdk 34; versionCode 2; versionName '1.1' }
+  defaultConfig { applicationId 'com.eldocsh.remotebeit'; minSdk 26; targetSdk 34; versionCode 3; versionName '1.2' }
   buildTypes { release { minifyEnabled false } }
   compileOptions { sourceCompatibility 17; targetCompatibility 17 }
 }

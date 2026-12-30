@@ -1,21 +1,49 @@
 'use strict';
-/* The two apps find each other through public MQTT relays. Everything sent there is
+/* The two apps find each other through public relays (MQTT, and Nostr on the ordinary web port 443). Everything sent there is
    AES-256-GCM encrypted with a key that only ever travelled inside the QR code,
    so a relay sees random bytes. The picture and the clicks never pass through it. */
 const BROKERS = window.RB_BROKERS || [
   'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const NOSTR = window.RB_NOSTR || ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.snort.social', 'wss://nostr.mom'];
 const STUN = window.RB_STUN || [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const rand = n => b64(crypto.getRandomValues(new Uint8Array(n)));
 const enc = new TextEncoder(), dec = new TextDecoder();
 
+/* One Nostr relay, with the few methods of an mqtt.js client that Signal uses. Messages are
+   "ephemeral" events: passed on to whoever is listening, never stored. */
+const KIND = 21837, hex = u => Array.from(u, x => x.toString(16).padStart(2, '0')).join('');
+const nostrKey = crypto.getRandomValues(new Uint8Array(32)); let nostrPub;
+class Nostr {
+  constructor(url) { this.url = url; this.h = {}; this.topics = new Set(); this.wait = 2000; this.connected = false; this.dial(); }
+  on(e, f) { this.h[e] = f; }
+  dial() {
+    if (this.dead) return; clearTimeout(this.t); const w = this.ws = new WebSocket(this.url);
+    this.t = setTimeout(() => w.close(), 9000);
+    w.onopen = () => { clearTimeout(this.t); if (this.dead) return w.close(); this.connected = true; this.wait = 2000; this.h.connect?.(); clearInterval(this.beat); this.beat = setInterval(() => this.ask(), 50000); };
+    w.onclose = () => { if (w !== this.ws) return; clearTimeout(this.t); clearInterval(this.beat); this.connected = false; if (this.dead) return; this.h.close?.(); this.t = setTimeout(() => this.dial(), this.wait); this.wait = Math.min(30000, this.wait * 2); };
+    w.onmessage = m => { try { const [t, , e] = JSON.parse(m.data); if (t !== 'EVENT' || e.kind !== KIND) return; const topic = e.tags.find(x => x[0] === 'x')?.[1]; if (this.topics.has(topic)) this.h.message?.(topic, enc.encode(e.content)); } catch {} };
+  }
+  ask() { if (this.connected) this.ws.send(JSON.stringify(['REQ', 's', { kinds: [KIND], '#x': [...this.topics], since: Math.floor(Date.now() / 1000) - 30 }])); }
+  subscribe(t, _, done) { for (const x of [t].flat()) this.topics.add(x); this.ask(); done?.(); }
+  unsubscribe(t) { for (const x of [t].flat()) this.topics.delete(x); this.ask(); }
+  async publish(topic, content) {
+    nostrPub ||= hex(schnorr.getPublicKey(nostrKey)); const at = Math.floor(Date.now() / 1000), tags = [['x', topic]];
+    const id = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify([0, nostrPub, at, KIND, tags, content]))));
+    const e = { id: hex(id), pubkey: nostrPub, created_at: at, kind: KIND, tags, content, sig: hex(schnorr.sign(id, nostrKey)) };
+    if (this.connected) this.ws.send(JSON.stringify(['EVENT', e]));
+  }
+  reconnect() { this.wait = 2000; this.ws.onclose = null; this.ws.close(); this.dial(); }
+  end() { this.dead = true; this.connected = false; clearTimeout(this.t); clearInterval(this.beat); this.ws.close(); }
+}
+
 class Signal {
   /* keyOf(id) returns the shared key (base64) for a device id, or nothing if unknown */
   constructor(listen, keyOf, onmsg, onstate) {
     this.listen = [listen].flat(); this.keyOf = keyOf; this.seen = new Set(); this.cache = new Map();
-    this.clients = BROKERS.map(url => {
-      const c = mqtt.connect(url, { clientId: 'rb' + rand(9), keepalive: 25, reconnectPeriod: 3000, connectTimeout: 9000, clean: true, timerVariant: 'native' });
+    this.clients = [...BROKERS.map(u => [u]), ...NOSTR.map(u => [u, 1])].map(([url, nostr]) => {
+      const c = nostr ? new Nostr(url) : mqtt.connect(url, { clientId: 'rb' + rand(9), keepalive: 25, reconnectPeriod: 3000, connectTimeout: 9000, clean: true, timerVariant: 'native' });
       const state = () => onstate && onstate(this.clients ? this.online() : c.connected);
       c.on('connect', () => { c.subscribe(this.listen, { qos: 0 }, state); });
       c.on('close', state); c.on('error', () => {});
@@ -27,6 +55,7 @@ class Signal {
     const gone = this.listen.filter(t => !topics.includes(t)), fresh = topics.filter(t => !this.listen.includes(t)); this.listen = topics;
     for (const c of this.clients) if (c.connected) { if (fresh.length) c.subscribe(fresh); if (gone.length) c.unsubscribe(gone); }
   }
+  count() { return this.clients.filter(c => c.connected).length; }
   online() { return this.clients.some(c => c.connected); }
   async key(id) {
     const raw = this.keyOf(id); if (!raw) return null;
@@ -50,6 +79,7 @@ class Signal {
     let s = ''; for (const x of d) s += String.fromCharCode(x);
     const text = JSON.stringify({ i: id, v: b64(iv), d: btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '') });
     for (const c of this.clients) if (c.connected) c.publish(topic, text, { qos: 0 });
+    return this.count();
   }
   kick() { for (const c of this.clients) if (!c.connected) c.reconnect(); }
   close() { this.closed = true; for (const c of this.clients) c.end(true); }

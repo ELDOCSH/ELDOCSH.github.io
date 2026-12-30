@@ -31,6 +31,15 @@ ok(js("(()=>{const i=Native.fileOpen('gone.txt',5);return Native.fileEnd(i,false
 js("Native.wake(JSON.stringify(['aa:bb:cc:dd:ee:ff']))"); time.sleep(2)
 ok("wake" not in sh("logcat", "-d", "-s", "RemoteElBeit"), "wake packet sent")
 ok(js("new Promise(r=>{const s=new Signal('rb1/test/'+rand(9),()=>null,()=>{},on=>{if(on){s.close();r(true)}});setTimeout(()=>r(false),25000)})"), "relay reachable from the app")
+ip = js("Native.ip()"); print("ip", ip); ok(ip.count(".") == 3, "knows its own address")
+ok(js("realIp('a=candidate:1 1 udp 2113 ab-c.local 5000 typ host')").split()[4] == ip, "real address replaces the hidden one")
+js("(async()=>{enter({...await fromCode('" + os.environ["RB_MEET"] + "'),name:'PC'})})()"); t = time.time(); seen = ""
+while time.time() - t < 420 and not js("live&&video.videoWidth>0"):
+    s = js("note.textContent+' | relays '+(signal?signal.count():0)+' | '+(pc?pc.connectionState:'-')")
+    if s != seen: print("link", int(time.time() - t), s); seen = s
+    time.sleep(1)
+met = js("live&&video.videoWidth>0"); print("MEET", "PASS" if met else "NO", int(time.time() - t), "s", js("video.videoWidth+'x'+video.videoHeight+' '+$('ping').textContent")); time.sleep(2); shot("phone-live")
+js("if(!$('guide').hidden)$('gok').click();leave()"); time.sleep(1)
 js("(()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;c.getContext('2d').fillRect(0,0,1280,720);home=()=>{};$('home').hidden=true;$('room').hidden=false;video.srcObject=c.captureStream(5);live=true;guide()})()")
 time.sleep(2); shot("phone-guide"); js("$('gok').click()"); time.sleep(1); shot("phone-room")
 x, y, d = js("(()=>{const r=$('kbd').getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2,devicePixelRatio])})()") and json.loads(js("(()=>{const r=$('kbd').getBoundingClientRect();return JSON.stringify([r.left+r.width/2,r.top+r.height/2,devicePixelRatio])})()"))
