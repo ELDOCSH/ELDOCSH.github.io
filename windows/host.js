@@ -12,7 +12,7 @@ async function boot() {
   await newPair();
   signal = new Signal(topics(), keyOf, hello, () => status());
   $('auto').checked = await rb.autostart(); $('turnurl').value = cfg.turn?.url || cfg.turn?.id || ''; $('turnuser').value = cfg.turn?.user || '';
-  devices(); me();
+  devices(); me(); about(false); setTimeout(() => rb.fine(), 3000);
 }
 function me() { $('login').hidden = !!cfg.acct; $('me').hidden = !cfg.acct; if (cfg.acct) $('mename').textContent = cfg.acct.name; }
 let statusT;
@@ -92,16 +92,18 @@ async function swap(have) {         // another monitor, or the picture ended (lo
   for (const p of peers.values()) for (const t of s.getTracks()) { const x = p.senders[t.kind]; if (x) await x.replaceTrack(t); }
   if (active) { hint(active); tell(active, { t: 's', locked, mons }); }
 }
-async function hint(p) {
+async function hint(p, again) {
   const v = p.senders.video, t = v.track; if (!t) return;
   // "text" keeps every pixel: when the line or the computer is short of power, frames are dropped, never sharpness.
   t.contentHint = 'text';
   const c = v.getParameters(); if (!c.encodings?.length) return;
   c.degradationPreference = 'maintain-resolution';
   const h = t === gdiTrack ? gdiHeight : t.getSettings().height || 1080;
-  Object.assign(c.encodings[0], { maxBitrate: { auto: 25e6, fast: 6e6, sharp: 50e6 }[p.q] / (p.relayed ? 4 : 1), maxFramerate: p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
-  await v.setParameters(c).catch(e => rb.log('quality ' + e.message));
+  Object.assign(c.encodings[0], { maxBitrate: (p.relayed ? { auto: 2.5e6, fast: 1.2e6, sharp: 6e6 } : { auto: 25e6, fast: 6e6, sharp: 50e6 })[p.q], active: !p.idle, maxFramerate: p.relayed ? 24 : p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
+  await v.setParameters(c).catch(async e => { if (!again) { await new Promise(r => setTimeout(r, 200)); return hint(p, true); } rb.log('quality ' + e.message); });
 }
+/* switching the picture off and on makes the encoder start over with a whole frame */
+async function fresh(p) { p.idle = true; await hint(p); p.idle = false; await hint(p); }
 /* one line in the log now and then, enough to see why a picture is slow or soft */
 setInterval(async () => {
   if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
@@ -120,7 +122,7 @@ async function hello(id, m, at) {
   if (m.t !== 'hello') return;
   if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
   for (const o of peers.values()) if (o !== active && o.id === id && o.dev === m.dev) end(o);
-  p = { sid: m.sid, id, dev: String(m.dev || id).slice(0, 40), name: String(m.name || 'موبايل').slice(0, 40), key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
+  p = { sid: m.sid, id, dev: String(m.dev || id).slice(0, 40), name: String(m.name || 'موبايل').slice(0, 40), soft: !!m.soft, key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
   clearTimeout(idle); p.timer = setTimeout(() => end(p), 25000);
   status('موبايل بينادي: ' + p.name + '…');
   try {
@@ -130,7 +132,7 @@ async function hello(id, m, at) {
     const pc = p.pc = new RTCPeerConnection({ iceServers: ice, iceTransportPolicy: window.RB_RELAY ? 'relay' : 'all' });
     for (const k of ['video', 'audio']) {     // separate streams: the picture must not wait for the sound
       const x = pc.addTransceiver(s?.getTracks().find(t => t.kind === k) || k, { direction: 'sendonly', streams: [new MediaStream()] }); p.senders[k] = x.sender;
-      if (k === 'video') { const c = RTCRtpSender.getCapabilities('video').codecs, h = c.filter(o => /h264/i.test(o.mimeType) && /packetization-mode=1/.test(o.sdpFmtpLine)); try { x.setCodecPreferences([...h, ...c.filter(o => !h.includes(o) && !/av1|vp9/i.test(o.mimeType))]); } catch {} }   // H.264 runs on the graphics card
+      if (k === 'video') { const c = RTCRtpSender.getCapabilities('video').codecs, h = p.soft ? [] : c.filter(o => /h264/i.test(o.mimeType) && /packetization-mode=1/.test(o.sdpFmtpLine)); try { x.setCodecPreferences([...h, ...c.filter(o => !h.includes(o) && !(p.soft ? /av1|vp9|h264/i : /av1|vp9/i).test(o.mimeType))]); } catch {} }   // H.264 runs on the graphics card
     }
     pc.onconnectionstatechange = () => { rb.log(p.name + ' ' + pc.connectionState); if (pc.connectionState === 'failed') { status('الموبايل نادى، بس الشبكة منعت الاتصال'); if (!cfg.turn) { $('outside').open = true; $('needturn').hidden = false; } const k = t => [...new Set((t || '').match(/typ \w+/g))].join(' '); rb.log('blocked: here ' + k(pc.localDescription?.sdp) + ', there ' + k(pc.remoteDescription?.sdp)); } if (['failed', 'closed'].includes(pc.connectionState)) end(p); };
     const moves = pc.createDataChannel('m', { ordered: false, maxRetransmits: 0 }); p.ctl = pc.createDataChannel('c');
@@ -163,7 +165,10 @@ function message(p, raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
   if ('n' in m) { if (!(m.n > p.seq)) return void (m.t === 'b' && rb.input({ t: 'b', b: m.b, d: m.d })); p.seq = m.n; }
   if (m.t === 'q' && ['auto', 'fast', 'sharp'].includes(m.v)) { p.q = m.v; hint(p); }
-  else if (m.t === 'ping') tell(p, { t: 'pong', at: m.at });
+  else if (m.t === 'ping') { tell(p, { t: 'pong', at: m.at, f: p.frames || 0 }); p.pc.getStats(p.senders.video.track).then(s => s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') p.frames = r.framesSent; })).catch(() => {}); }
+  else if (m.t === 'stuck') rb.log('picture stood still on the phone: decoded ' + (m.dec | 0) + ' shown ' + (m.seen | 0) + ' paused ' + !!m.paused + ' try ' + (m.k | 0));
+  else if (m.t === 'idle') { p.idle = !!m.v; hint(p); }              // nobody is looking: send nothing
+  else if (m.t === 'key') fresh(p);
   else if (m.t === 'mon') { monitor = (monitor + 1) % mons; swap(); }
   else if (m.t === 'where') rb.where().then(w => tell(p, { t: 'at', f: 1, ...w }));
   else if (m.t === 'clipon') { p.clip = !!m.v; }
@@ -243,5 +248,8 @@ function relayWorks(ice) {
 }
 $('wakeset').onclick = async () => { $('wakeset').disabled = true; $('wakemsg').textContent = 'لحظة…'; $('wakemsg').textContent = await rb.wakeSetup(); $('wakeset').disabled = false; };
 $('nolock').onclick = async () => { $('wakemsg').textContent = await rb.noLock() ? 'تمام. مش هيطلب باسورد لما يصحى من السليب.' : 'الويندوز رفض التغيير.'; };
+const about = async ask => { const v = await rb.version(ask); $('version').textContent = v; };
+$('update').onclick = async () => { $('update').disabled = true; $('version').textContent = 'بشوف…'; await about(true); $('update').disabled = false; };
+rb.onbusy(() => peers.size > 0); setInterval(about, 60000, false);
 $('other').onclick = () => rb.viewer();
 boot();

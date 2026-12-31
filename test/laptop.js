@@ -1,0 +1,38 @@
+const {chromium,devices}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path'),cp=require('child_process');
+const {WebSocketServer,createWebSocketStream}=require('ws');const S=process.argv[2];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));const ok=(c,t)=>{console.log(c?'ok  ':'FAIL',t);if(!c)process.exitCode=1};
+const until=async(f,ms=15000)=>{const e=Date.now()+ms;for(;;){try{const v=await f();if(v)return v}catch{}if(Date.now()>e)return null;await wait(100)}};
+(async()=>{
+ const A=require('aedes');const br=A.Aedes.createBroker?await A.Aedes.createBroker():new A.Aedes();
+ const wire=[];br.on('publish',p=>{if(p.topic.startsWith('rb1'))wire.push(p.payload.toString())});
+ const srv=http.createServer((q,r)=>{const[,d,f]=q.url.split('?')[0].split('/');const p=path.join(__dirname,'..',d==='w'?'windows':'client',(q.url.includes('/w/client/')?'client/':'')+path.basename(q.url.split('?')[0]));if(!fs.existsSync(p)){r.writeHead(404);return r.end()}
+  r.setHeader('content-type',({'.js':'text/javascript','.html':'text/html','.css':'text/css','.woff2':'font/woff2'})[path.extname(p)]||'image/png');r.end(fs.readFileSync(p))});
+ const nos=new Set();new WebSocketServer({server:srv}).on('connection',(w,q)=>{if(q.url!=='/nostr')return br.handle(createWebSocketStream(w));w.f=null;nos.add(w);w.on('close',()=>nos.delete(w));w.on('message',d=>{const m=JSON.parse(d);if(m[0]==='REQ')w.f=m[2]['#x'];if(m[0]==='EVENT'){const e=m[1],c=require('crypto');const id=c.createHash('sha256').update(JSON.stringify([0,e.pubkey,e.created_at,e.kind,e.tags,e.content])).digest('hex');wire.push(e.content);if(id!==e.id||e.sig.length!==128)return console.log('FAIL bad nostr event');for(const o of nos)if(o.f?.includes(e.tags[0][1]))o.send(JSON.stringify(['EVENT','s',e]))}})});
+ await new Promise(r=>srv.listen(8099,r));
+ const Module=require('module'),ol=Module._load;let board='';const T0=fs.mkdtempSync(require('os').tmpdir()+'/rb');Module._load=(r,...a)=>r==='electron'?{app:{getPath:()=>T0},clipboard:{readText:async()=>board,writeText:async s=>{board=s},has:async()=>false}}:ol(r,...a);
+ const X=require('../windows/extras');const big=require('crypto').randomBytes(3_000_000);fs.writeFileSync(T0+'/src.bin',big);let power=[];
+ const init="window.RB_BROKERS=['ws://localhost:8099/mqtt'];window.RB_STUN=[];window.RB_NOSTR=[window.NOSTR_ONLY?'ws://localhost:8099/nostr':null].filter(Boolean);";
+ // real input encoder with a recording SendInput
+ const raw=[];const input=require('../windows/input').create(()=>({x:0,y:0,width:1920,height:1080}),{send:l=>raw.push(...l),metric:i=>({76:0,77:0,78:1920,79:1080,23:0})[i],scan:()=>0});
+ const b1=await chromium.launch();const c1=await b1.newContext({viewport:{width:460,height:720}});const host=await c1.newPage();host.on('pageerror',e=>console.log('HOSTERR',e.message));host.on('console',m=>m.type()==='error'&&console.log('host:',m.text()));
+ let cfg={devices:[]};const msgs=[];
+ await c1.exposeFunction('_load',()=>({...cfg,name:'PC-AHMED'}));await c1.exposeFunction('_save',c=>{cfg=c});await c1.exposeFunction('_qr',t=>{global.code=t;return require('../windows/node_modules/qrcode').toDataURL(t,{margin:2,width:580})});
+ await c1.exposeFunction('_input',m=>{msgs.push(m);input(m)});await c1.exposeFunction('_conn',n=>msgs.push({conn:n}));
+ await c1.exposeFunction('_f',async(n,a)=>{if(n==='write')return X.file.write({id:a.id,d:Buffer.from(a.d,'base64')});if(n==='read'){const b=await X.file.read(a);return b&&Buffer.from(b).toString('base64')}if(n==='pick')return X.file.pick([T0+'/src.bin']);return X.file[n](a)});
+ await c1.exposeFunction('_clip',s=>X.clip.set(s));await c1.exposeFunction('_power',v=>{power.push(v)});
+ const HOSTINIT=init+`const B=b=>{let s='';b=new Uint8Array(b);for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};window.rb={log(){},gdi:async()=>{},gdiNext(){},onframe(){},openPorts:async s=>s,macs:async()=>['aa:bb:cc:dd:ee:ff'],clip:_clip,power:_power,wakeSetup:async()=>'ok',noLock:async()=>true,onclip:f=>window.pcClip=f,
+  fileOpen:n=>_f('open',n),fileWrite:(id,d)=>_f('write',{id,d:B(d)}),fileEnd:(id,ok)=>_f('end',{id,ok}),filePick:()=>_f('pick'),fileRead:async id=>{const r=await _f('read',id);return r&&Uint8Array.from(atob(r),c=>c.charCodeAt(0)).buffer},fileShut:id=>_f('shut',id),
+  load:_load,save:_save,qr:_qr,turn:async()=>[],where:async()=>({x:.1,y:.1}),autostart:async()=>true,input:_input,connected:_conn,paired:async()=>true,viewer(){},onlock:f=>window.setLock=f,onwake(){},
+  grab:async()=>{if(window.SLOW)await new Promise(r=>setTimeout(r,window.SLOW));const c=document.createElement('canvas');c.width=1920;c.height=1080;const g=c.getContext('2d');let i=0;setInterval(()=>{const w=g.createLinearGradient(0,0,1920,1080);w.addColorStop(0,'#2b5d7d');w.addColorStop(1,'#7fa99b');g.fillStyle=w;g.fillRect(0,0,1920,1080);g.fillStyle='#fff';g.fillRect(420,150,1080,700);g.fillStyle='#e8edf0';g.fillRect(420,150,1080,54);g.fillStyle='#333';g.font='26px sans-serif';g.fillText('Documents',450,186);for(let r=0;r<8;r++){g.fillStyle='#e9b949';g.fillRect(470,240+r*70,40,32);g.fillStyle='#333';g.fillText('Folder '+(r+1),530,266+r*70)}g.fillStyle='#16232bdd';g.fillRect(0,1030,1920,50);g.fillStyle='#fff';g.fillText('Start',30,1064);g.fillText(String(i++),1780,1064)},16);window.HOW&&0;window.grabbed=c.captureStream(60);if(window.FAILS){window.grabbed=null;if(window.FAILS-->0)return{err:'NotReadableError: x'}}return 2}};`;await host.addInitScript(HOSTINIT);
+ await host.goto('http://localhost:8099/w/host.html');
+ ok(await until(()=>host.evaluate(()=>document.getElementById('net').textContent.startsWith('جاهز'))),'host reaches relay');
+ await host.screenshot({path:S+'/host.png'});
+ await host.fill('#uname','Ahmed');await host.fill('#upass','ship lemon 77');await host.click('#login button');await until(()=>host.evaluate(()=>!!cfg.acct));
+ const o=require('fs').readFileSync('/home/claude/out/RemoteElBeit-Laptop.html','utf8').replace('connect-src wss:','connect-src wss: ws:');fs.writeFileSync(S+'/lap.html',o);
+ const q=await b1.newContext({viewport:{width:1366,height:680}}),y=await q.newPage();y.on('pageerror',e=>console.log('PAGEERR',e.message));y.on('console',m=>m.type()==='error'&&console.log('page:',m.text()));await y.addInitScript(init);await y.goto('file://'+S+'/lap.html');
+ ok(await y.evaluate(()=>isSecureContext&&!!crypto.subtle&&desktop),'opens as a plain file');ok(await y.evaluate(()=>document.fonts.load('700 20px Alexandria','كمبيوتر').then(f=>f.length>0)),'typeface');
+ await y.fill('#uname','ahmed');await y.fill('#upass','ship lemon 77');await y.click('#login button');ok(await until(()=>y.evaluate(()=>near.size===1)),'finds the PC');await y.screenshot({path:S+'/lapa.png'});await y.click('.set');ok(await until(()=>y.evaluate(()=>live&&video.videoWidth>0)),'opens the PC');await wait(500);if(await y.evaluate(()=>!$('guide').hidden))await y.click('#gok');
+ msgs.length=0;const bx=await y.evaluate(()=>{const r=video.getBoundingClientRect();return[r.left,r.top,r.width,r.height]});await y.mouse.click(bx[0]+bx[2]*.3,bx[1]+bx[3]*.4);await y.keyboard.press('Control+KeyA');await wait(300);ok(msgs.filter(m=>m.t==='b').length===2&&Math.abs(msgs.find(m=>m.t==='b').x-.3)<.01&&msgs.filter(m=>m.t==='k').length===4,'mouse and keyboard');
+ await y.setInputFiles('#file',[{name:'a.txt',mimeType:'text/plain',buffer:Buffer.from('hi')}]);ok(await until(()=>fs.existsSync(T0+'/a.txt')),'file sent');await y.screenshot({path:S+'/lapb.png'});
+ await y.reload();ok(await until(()=>y.evaluate(()=>near.size===1)),'stays signed in');process.exit();
+})().catch(e=>{console.log('CRASH',e);process.exit(1)});

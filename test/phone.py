@@ -20,6 +20,10 @@ def js(e):
             assert "exceptionDetails" not in r["result"], r["result"]["exceptionDetails"]
             return r["result"]["result"].get("value")
 def ok(c, t): print("ok  " if c else "FAIL", t); assert c, t
+want = json.load(open("updates/latest.json"))["version"]; t = time.time()
+print("PHONE starts as", js("VERSION"))
+while js("typeof VERSION==='undefined'?'':VERSION") != want and time.time() - t < 90: time.sleep(2)
+ok(js("VERSION") == want, "phone app updated itself to " + want); time.sleep(3)
 ok(js("typeof RTCPeerConnection==='function'&&isSecureContext&&!!crypto.subtle"), "WebRTC and encryption available")
 ok(js("document.fonts.load('700 20px Alexandria','كمبيوتر').then(f=>f.length>0&&getComputedStyle($('home')).backgroundColor==='rgb(255, 181, 49)')"), "design and typeface load")
 ok(js("!!Native&&!desktop"), "phone mode: " + js("Native.name()")); shot("phone-home")

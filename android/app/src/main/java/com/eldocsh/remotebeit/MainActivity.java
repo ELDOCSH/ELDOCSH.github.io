@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
   // Reserved by Google for in-app pages; served from the APK, never from the network.
   private static final String ORIGIN = "https://appassets.androidplatform.net";
   private WebView web;
+  private Updater updater;
   private PermissionRequest waiting;
   private ValueCallback<Uri[]> choosing;
   private ClipboardManager clips;
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    updater = new Updater(this);
     web = new WebView(this) {
       @Override public InputConnection onCreateInputConnection(EditorInfo info) {
         InputConnection c = super.onCreateInputConnection(info);
@@ -71,7 +73,7 @@ public class MainActivity extends Activity {
         String name = r.getUrl().getLastPathSegment();
         try {
           String type = name.endsWith(".js") ? "text/javascript" : name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
-          return new WebResourceResponse(type, "utf-8", getAssets().open(name));
+          return new WebResourceResponse(type, "utf-8", updater.open(name));
         } catch (IOException | NullPointerException e) {
           return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(), null);
         }
@@ -116,6 +118,12 @@ public class MainActivity extends Activity {
 
   class Bridge {
     private final Map<String, Download> open = new ConcurrentHashMap<>();
+
+    /** The page is up and running, so this version may stay; now look for a newer one. */
+    @JavascriptInterface public void fine() {
+      updater.fine();
+      updater.check(v -> runOnUiThread(() -> { if (updater.use()) web.evaluateJavascript("window.updated&&updated('" + v + "')", null); }));
+    }
 
     @JavascriptInterface public String name() { return Build.MANUFACTURER + " " + Build.MODEL; }
 

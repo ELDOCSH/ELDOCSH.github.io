@@ -1,11 +1,11 @@
 {
  "name": "remote-elbeit",
  "productName": "Remote ElBeit",
- "version": "1.6.0",
+ "version": "1.7.0",
  "description": "ريموت البيت",
  "author": "ELDOCSH",
  "private": true,
- "main": "main.js",
+ "main": "boot.js",
  "scripts": {
   "selftest": "electron . --selftest",
   "dist": "electron-builder --win nsis --x64 --publish never"

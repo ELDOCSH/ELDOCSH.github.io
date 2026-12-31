@@ -7,7 +7,7 @@ let win, viewer, tray, quitting = false, index = 0, sound = true, onlySound = fa
 app.setAppUserModelId('com.eldocsh.remotebeit');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
 if (TEST) app.setPath('userData', path.join(os.tmpdir(), 'rb-test-' + Date.now()));
-if (!TEST && !app.requestSingleInstanceLock()) app.exit(0);
+const live = global.live || { version: require('./package.json').version, fine() {}, notes: [], check: async () => false };      // from boot.js
 app.on('second-instance', () => { win?.show(); win?.focus(); });
 
 const logs = [];     // no keys or addresses go in here
@@ -33,6 +33,13 @@ $s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatte
 $p=New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest;Register-ScheduledTask -TaskName ${TASK} -Action $a -Trigger $t -Settings $s -Principal $p -Force|Out-Null`);
   if (on === false) await ps(`Unregister-ScheduledTask -TaskName ${TASK} -Confirm:$false`);
   return (await ps(`if(Get-ScheduledTask -TaskName ${TASK} -ErrorAction SilentlyContinue){'yes'}`)) === 'yes';
+}
+/* new versions arrive by themselves and start when nobody is connected */
+let busy = false, waiting = false;
+async function update(now) {
+  if (!waiting) { waiting = await live.check(); if (waiting) log('update ' + live.latest + ' is ready'); }
+  if (waiting && live.restart) { win.webContents.send('busy'); await new Promise(r => setTimeout(r, 500)); if (!busy && (!viewer || viewer.isDestroyed())) setTimeout(() => { input({ t: 'up' }); live.restart(...(win.isVisible() ? [] : ['--hidden'])); }, now ? 1500 : 0); }
+  return waiting;
 }
 let gdi = null;
 function reader(onframe) {
@@ -87,7 +94,14 @@ function handlers() {
   h('nolock', async () => !!(WIN && await ps(x.NOLOCK)));
   const on = (n, f) => ipcMain.on(n, (e, v) => { if (e.sender === win.webContents) f(v); });
   on('clip', x.clip.set); on('f-shut', x.file.shut); on('power', v => { if (!TEST) x.power(v); });
+  ipcMain.on('viewer-version', e => { e.returnValue = live.version; });
   ipcMain.on('account', e => { e.returnValue = viewer && !viewer.isDestroyed() && e.sender === viewer.webContents ? load().acct || null : null; });
+  h('version', async ask => {
+    let more = ''; if (ask) try { more = await update(true) ? '، والجديد هيشتغل حالاً' : live.big ? '، وفيه نسخة كبيرة محتاجة تثبيت' : '، ودي أحدث نسخة'; } catch { more = '، ومعرفتش أوصل للتحديثات'; }
+    return 'نسخة ' + live.version + more;
+  });
+  ipcMain.on('fine', e => { if (e.sender === win.webContents) { live.fine(); log('running version ' + live.version); } });
+  ipcMain.on('busy', (e, b) => { if (e.sender === win.webContents) busy = !!b; });
   ipcMain.on('wol', (e, v) => { if (viewer && !viewer.isDestroyed() && e.sender === viewer.webContents) x.wol(v); });
   ipcMain.on('viewer', e => { if (e.sender === win.webContents) openViewer(); });
   ipcMain.on('input', (e, m) => { if (e.sender === win.webContents && m) input(m); });
@@ -125,6 +139,8 @@ app.whenReady().then(async () => {
   tray = new Tray(icon.resize({ width: 16, height: 16 })); tray.setToolTip('ريموت البيت'); tray.on('click', () => win.show());
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'افتح', click: () => win.show() }, { label: 'اتحكم في كمبيوتر تاني', click: () => openViewer() }, { label: 'اقفل البرنامج', click: () => { quitting = true; input({ t: 'up' }); app.quit(); } }]));
   if (WIN) net.firewall(process.execPath).then(ok => log('firewall rule ' + ok)); net.router(log); setInterval(() => net.router(log), 50 * 60000);
+  for (const n of live.notes) log(n);
+  const look = () => update().catch(e => log('update: ' + e.message)); setTimeout(look, 20000); setInterval(look, 15 * 60000);
   powerSaveBlocker.start('prevent-app-suspension');
   powerMonitor.on('lock-screen', () => win.webContents.send('lock', true)); powerMonitor.on('unlock-screen', () => win.webContents.send('lock', false));
   powerMonitor.on('resume', () => { win.webContents.send('wake'); setTimeout(() => net.router(log), 8000); });

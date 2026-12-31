@@ -39,6 +39,8 @@ module.exports = async (host, openViewer) => {
 )()`);
       console.log('picture by', how, '->', r, fps); if (!r.startsWith(how) && how === 'gdi') throw new Error('gdi did not work');
     }
+    await js('soft=true;retry(true)'); await until(() => js("live&&pc?.connectionState==='connected'&&video.videoWidth>0"), 30000, 'plain decoder'); await wait(3000);
+    console.log('picture with the plain decoder', await js("(async()=>{let c='';const s=await pc.getStats();s.forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='video')c=s.get(r.codecId)?.mimeType+' '+r.framesDecoded});return c})()")); await js('soft=false;retry(true)'); await until(() => js("live&&pc?.connectionState==='connected'&&video.videoWidth>0"), 30000, 'back');
     { // a busy screen full of small text: size must hold, letters must stay letters
       const m = new (require('electron').BrowserWindow)({ x: 0, y: 0, width: 1024, height: 768, frame: false, alwaysOnTop: true }); m.setBounds({ x: 0, y: 0, width: b.width, height: b.height });
       await m.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;background:#fff;font:13px Segoe UI;overflow:hidden"><div id=t style="width:60%;height:100%;overflow:hidden"></div><canvas id=c width=400 height=700 style="position:fixed;right:0;top:0"></canvas><script>t.textContent="The quick brown fox jumps over the lazy dog 0123456789 ".repeat(120);let i=0,g=c.getContext("2d");(function f(){i++;for(let k=0;k<60;k++){g.fillStyle="hsl("+(i*7+k*30)+" 80% 50%)";g.fillRect((k*53+i*9)%400,(k*97+i*5)%700,60,60)}requestAnimationFrame(f)})()</script>'));
