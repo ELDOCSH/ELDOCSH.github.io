@@ -114,6 +114,7 @@ function handlers() {
     if (blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
     name ? x.clip.start(s => win.webContents.send('clip', s)) : x.clip.stop();
     if (name) { blocker = powerSaveBlocker.start('prevent-display-sleep'); if (!TEST) new Notification({ title: 'ريموت البيت', body: name + ' فتح الكمبيوتر دلوقتي' }).show(); }
+    if (!name && waiting) setTimeout(() => update().catch(() => {}), 4000);
     tray?.setToolTip(name ? 'ريموت البيت: ' + name + ' متوصل' : 'ريموت البيت');
   });
 }

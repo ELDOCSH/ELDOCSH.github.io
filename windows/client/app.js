@@ -253,7 +253,7 @@ const onDown = (el, way) => el.addEventListener('pointerdown', e => {
     if (!again) at(e); spot = { x: e.clientX, y: e.clientY }; long = false;
     if (locking) { holding = true; button(0, 1); }
     else press = setTimeout(() => { long = true; navigator.vibrate?.(25); }, 420);
-  } else { clearTimeout(press); most = Math.max(most, fingers.size); if (fingers.size === 2) { mid = two(); gap = mid.d; } }
+  } else { clearTimeout(press); if (!holding) mode = ''; most = Math.max(most, fingers.size); if (fingers.size === 2) { mid = two(); gap = mid.d; } }
 });
 const onMove = e => {
   const f = fingers.get(e.pointerId); if (!f) return;
@@ -262,7 +262,9 @@ const onMove = e => {
     if (touching === 'pad') { if (moved < 4) return; const k = set.speed * (1.25 + Math.min(2.6, Math.hypot(dx, dy) / 9)); return moveTo(cx + dx * k / (W * scale * zoom), cy + dy * k / (H * scale * zoom)); }
     if (moved < 10) return; clearTimeout(press);
     if (long && !holding) { holding = true; button(0, 1); }
-    if (holding) at(e); else { mode = 'scroll'; wheel(-dx * 3, -dy * 3); }
+    if (holding) at(e); else if (zoom > 1 || typing) {      // enlarged: one finger slides the picture, and past its edge scrolls the page
+      const ox = px, oy = py; mode = 'pan'; px += dx; py += dy; draw(); wheel(-(dx - (px - ox)) * 3, -(dy - (py - oy)) * 3);
+    } else { mode = 'scroll'; wheel(-dx * 3, -dy * 3); }
   } else if (fingers.size === 2 && !holding) {
     const t = two(); if (!mode) { if (Math.abs(t.d - gap) > 26) mode = 'zoom'; else if (Math.hypot(t.x - mid.x, t.y - mid.y) > 10) mode = touching === 'direct' && zoom > 1 ? 'zoom' : 'scroll'; }
     if (mode === 'zoom') { const r = stage.getBoundingClientRect(), z = clamp(zoom * t.d / gap, 1, 5), fx = t.x - r.left, fy = t.y - r.top; px = fx - (mid.x - r.left - px) * z / zoom; py = fy - (mid.y - r.top - py) * z / zoom; zoom = z; gap = t.d; draw(); }
@@ -353,7 +355,7 @@ function guide() {
   typer.blur();
   const l = desktop ? [['', 'تبعت ملف', 'اسحبه وارميه على الشاشة'], ['', 'نسخ ولصق', 'انسخ من هنا والصق هناك، والعكس'], ['', 'ألعاب', 'الماوس بيتمسك جوه اللعبة، وEsc بيسيبه']]
     : set.touch === 'pad' ? [['move', 'حرّك السهم', 'صباع واحد في أي مكان'], ['tap', 'كليك', 'لمسة'], ['twice', 'دبل كليك', 'لمستين ورا بعض'], ['two', 'كليك يمين', 'لمسة بصباعين'], ['hold', 'سحب وتحديد', 'لمسة وبعدها سحب'], ['scroll', 'تمرير', 'صباعين فوق أو تحت'], ['zoom', 'تكبير', 'ابعد صباعينك']]
-    : [['tap', 'افتح', 'لمسة على أي حاجة'], ['press', 'كليك يمين', 'ضغطة طويلة'], ['hold', 'سحب وتحديد', 'ضغطة طويلة وسحب'], ['swipe', 'تمرير', 'صباع واحد'], ['zoom', 'تكبير', 'ابعد صباعينك']];
+    : [['tap', 'افتح', 'لمسة على أي حاجة'], ['press', 'كليك يمين', 'ضغطة طويلة'], ['hold', 'سحب وتحديد', 'ضغطة طويلة وسحب'], ['swipe', 'تمرير', 'صباع واحد، ولو مكبّر يحرّك الشاشة'], ['zoom', 'تكبير', 'ابعد صباعينك']];
   $('gtitle').textContent = desktop ? 'قبل ما تبدأ' : 'صوابعك هي الماوس'; $('glist').textContent = ''; $('glist').classList.toggle('text', desktop); $('glist').style.setProperty('--n', l.length);
   for (const [g, a, b] of l) { const li = document.createElement('li'), t = document.createElement('strong'); if (g) li.innerHTML = `<svg viewBox="0 0 76 58" aria-hidden="true">${G[g]}</svg>`; t.textContent = a; li.append(t, b); $('glist').append(li); }
   $('guide').hidden = false;

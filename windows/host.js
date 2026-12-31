@@ -99,11 +99,11 @@ async function hint(p, again) {
   const c = v.getParameters(); if (!c.encodings?.length) return;
   c.degradationPreference = 'maintain-resolution';
   const h = t === gdiTrack ? gdiHeight : t.getSettings().height || 1080;
-  Object.assign(c.encodings[0], { maxBitrate: (p.relayed ? { auto: 2.5e6, fast: 1.2e6, sharp: 6e6 } : { auto: 25e6, fast: 6e6, sharp: 50e6 })[p.q], active: !p.idle, maxFramerate: p.relayed ? 24 : p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
+  Object.assign(c.encodings[0], { maxBitrate: (p.relayed ? { auto: 2.5e6, fast: 1.2e6, sharp: 6e6 } : { auto: 25e6, fast: 6e6, sharp: 50e6 })[p.q], active: !p.idle && !p.off, maxFramerate: p.relayed ? 24 : p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
   await v.setParameters(c).catch(async e => { if (!again) { await new Promise(r => setTimeout(r, 200)); return hint(p, true); } rb.log('quality ' + e.message); });
 }
 /* switching the picture off and on makes the encoder start over with a whole frame */
-async function fresh(p) { p.idle = true; await hint(p); p.idle = false; await hint(p); }
+async function fresh(p) { if (p.idle || p.off) return; p.off = true; await hint(p); p.off = false; await hint(p); }
 /* one line in the log now and then, enough to see why a picture is slow or soft */
 setInterval(async () => {
   if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
