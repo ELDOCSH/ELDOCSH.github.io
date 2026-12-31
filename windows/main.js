@@ -43,7 +43,7 @@ async function update(now) {
 }
 let gdi = null;
 function reader(onframe) {
-  const w = new (require('worker_threads').Worker)(path.join(__dirname, 'gdi.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep), { workerData: rect() });
+  const w = new (require('worker_threads').Worker)(path.join(__dirname, 'gdi.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep), { workerData: { rect: rect(), koffi: require.resolve('koffi') } });
   let at = JSON.stringify(rect()); const t = setInterval(() => { const r = rect(); if (JSON.stringify(r) !== at) { at = JSON.stringify(r); w.postMessage(r); } }, 1000);
   w.on('message', f => f.note ? log(f.note) : onframe(f)); w.on('error', e => onframe({ err: e.message })); w.on('exit', () => clearInterval(t)); return w;
 }
@@ -100,7 +100,11 @@ function handlers() {
     let more = ''; if (ask) try { more = await update(true) ? '، والجديد هيشتغل حالاً' : live.big ? '، وفيه نسخة كبيرة محتاجة تثبيت' : '، ودي أحدث نسخة'; } catch { more = '، ومعرفتش أوصل للتحديثات'; }
     return 'نسخة ' + live.version + more;
   });
-  ipcMain.on('fine', e => { if (e.sender === win.webContents) { live.fine(); log('running version ' + live.version); } });
+  ipcMain.on('fine', e => {
+    if (e.sender !== win.webContents) return; const good = () => { live.fine(); log('running version ' + live.version); }; if (!WIN) return good();
+    // a new version must also prove that it can read the screen; if its own parts are broken, stay silent and boot.js goes back
+    let done = false; const w = reader(f => { if (done) return; done = true; w.postMessage('stop'); if (f.err && /module|not a function|not defined|undefined|null/i.test(f.err)) log('version ' + live.version + ' cannot read the screen: ' + f.err); else good(); });
+  });
   ipcMain.on('busy', (e, b) => { if (e.sender === win.webContents) busy = !!b; });
   ipcMain.on('wol', (e, v) => { if (viewer && !viewer.isDestroyed() && e.sender === viewer.webContents) x.wol(v); });
   ipcMain.on('viewer', e => { if (e.sender === win.webContents) openViewer(); });

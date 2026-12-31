@@ -1,7 +1,7 @@
 'use strict';
 /* The plainest way Windows has to read the screen (GDI), for computers where the modern ways refuse.
    Runs in its own thread so that it never holds up the mouse, and hands over only the rows that changed. */
-const { parentPort, workerData } = require('worker_threads'), koffi = require('koffi');
+const { parentPort, workerData } = require('worker_threads'), koffi = require(workerData.koffi);     // the caller knows where the library is, also after an update
 const u = koffi.load('user32.dll'), g = koffi.load('gdi32.dll');
 const GetDC = u.func('void* __stdcall GetDC(void* w)'), ReleaseDC = u.func('int __stdcall ReleaseDC(void* w, void* dc)');
 const MemDC = g.func('void* __stdcall CreateCompatibleDC(void* dc)'), Section = g.func('void* __stdcall CreateDIBSection(void* dc, void* info, uint32_t use, _Out_ void** bits, void* s, uint32_t o)'), Select = g.func('void* __stdcall SelectObject(void* dc, void* o)');
@@ -9,7 +9,7 @@ const Blt = g.func('int __stdcall BitBlt(void* d, int x, int y, int w, int h, vo
 const DeleteObject = g.func('int __stdcall DeleteObject(void* o)'), DeleteDC = g.func('int __stdcall DeleteDC(void* dc)');
 const Copy = koffi.load('kernel32.dll').func('void __stdcall RtlMoveMemory(void* to, void* from, size_t n)');     // Electron forbids looking at Windows' memory in place
 const BAND = 16;
-let rect = workerData, free = 2, last = null, lastAt = 0, dc, mem, bmp, old, live = null, bitsAt = null, size = '', n = 0, spent = 0, sent = 0, t1 = Date.now();
+let rect = workerData.rect, free = 2, last = null, lastAt = 0, dc, mem, bmp, old, live = null, bitsAt = null, size = '', n = 0, spent = 0, sent = 0, t1 = Date.now();
 function setup() {
   close(); const { width: w, height: h } = rect; dc = GetDC(null); mem = MemDC(dc);
   const info = Buffer.alloc(44); info.writeUInt32LE(40, 0); info.writeInt32LE(w, 4); info.writeInt32LE(-h, 8); info.writeUInt16LE(1, 12); info.writeUInt16LE(32, 14);
