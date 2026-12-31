@@ -8,9 +8,12 @@ if (desktop) { for (const i of ['tpsw', 'scan', 'kbd', 'drag', 'right', 'speedro
 const pcs = () => { try { return JSON.parse(localStorage.pcs || '[]'); } catch { return []; } };
 const uid = p => p.pc || p.room;     // several computers can share one account
 const keep = l => { localStorage.pcs = JSON.stringify(l); };
+/* a newer version is on the phone: start it as soon as the home page is idle */
+let newer = false;
+function renew() { if (newer && !$('home').hidden && !$('upass').value && !$('uname').value) { try { Native.reload(); } catch {} } }
 function home(text) { look4(); paintHome(text); }
 function paintHome(text) {
-  $('ver').textContent = 'نسخة ' + VERSION;
+  $('ver').textContent = 'نسخة ' + VERSION; if (newer) setTimeout(renew, 1500);
   turnPhone(); const mine = acct(); $('login').hidden = !!mine; $('me').hidden = !mine; if (mine) $('me').firstChild.textContent = 'حساب ' + mine.name;
   $('room').hidden = $('cam').hidden = $('helper').hidden = true; $('behelper').hidden = !box || !pcs().some(p => p.macs?.length); $('home').hidden = false; $('msg').textContent = text || '';
   const l = pcs(); $('code').value = ''; $('scan').querySelector('span').textContent = l.length ? 'اربط كمبيوتر تاني' : 'صوّر الكود'; $('pcs').textContent = ''; $('pcs').classList.toggle('many', l.length > 1);
@@ -495,6 +498,5 @@ $('snd').onclick = () => { $('sound').muted = !$('sound').muted; paint(); };
 $('mon').onclick = () => send({ t: 'mon' }); $('out').onclick = () => leave();
 if (window.Desk?.account) { const a = Desk.account(); if (a) localStorage.acct = JSON.stringify(a); else { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); } if (a) $('logout').style.display = 'none'; }
 setTimeout(() => { try { window.Native?.fine?.(); } catch {} }, 1500);      // tells the updater that this version starts
-window.updated = v => { if (!$('home').hidden && !acctBusy()) location.reload(); };
-const acctBusy = () => $('upass').value || $('uname').value;
+window.updated = () => { newer = true; renew(); };
 paint(); set.helper ? helper(true) : home();

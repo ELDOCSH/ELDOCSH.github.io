@@ -24,14 +24,14 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item dist/win-unpacked "C:\Program Files\Remote ElBeit" -Recurse
-          Start-Process -Wait -FilePath "C:\Program Files\Remote ElBeit\Remote ElBeit.exe" -ArgumentList "--readtest=$PWD\read.txt"
+          Start-Process -Wait -FilePath "C:\Program Files\Remote ElBeit\Remote ElBeit.exe" -ArgumentList "--no-sandbox","--readtest=$PWD\read.txt"
           Get-Content read.txt; if (-not ((Get-Content read.txt) -match '^OK')) { exit 1 }
       - name: Packaged app updates itself
         shell: pwsh
         env: { RB_UPDATES: "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/updates/" }
         run: |
           $want = (Get-Content ../updates/latest.json | ConvertFrom-Json).version
-          Start-Process -FilePath "C:\Program Files\Remote ElBeit\Remote ElBeit.exe" -ArgumentList "--hidden"
+          Start-Process -FilePath "C:\Program Files\Remote ElBeit\Remote ElBeit.exe" -ArgumentList "--no-sandbox","--hidden"
           $log = "$env:APPDATA\Remote ElBeit\log.txt"; $ok = $false
           for ($i = 0; $i -lt 90; $i++) { Start-Sleep 2; if ((Test-Path $log) -and (Get-Content $log -Raw) -match "running version $want") { $ok = $true; break } }
           Get-Content $log; if (-not $ok) { echo "UPDATE FAIL"; exit 1 }; echo "UPDATE OK $want"; Stop-Process -Name "Remote ElBeit" -Force

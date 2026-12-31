@@ -122,8 +122,10 @@ public class MainActivity extends Activity {
     /** The page is up and running, so this version may stay; now look for a newer one. */
     @JavascriptInterface public void fine() {
       updater.fine();
-      updater.check(v -> runOnUiThread(() -> { if (updater.use()) web.evaluateJavascript("window.updated&&updated('" + v + "')", null); }));
+      updater.check(v -> runOnUiThread(() -> web.evaluateJavascript("window.updated&&updated()", null)));
     }
+
+    @JavascriptInterface public void reload() { runOnUiThread(() -> { updater.use(); web.loadUrl(ORIGIN + "/index.html"); }); }
 
     @JavascriptInterface public String name() { return Build.MANUFACTURER + " " + Build.MODEL; }
 

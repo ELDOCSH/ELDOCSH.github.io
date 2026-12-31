@@ -31,7 +31,7 @@ while time.time() - t < 90:
         if js("typeof VERSION==='undefined'?'':VERSION") == want: break
     except (websocket.WebSocketException, OSError) as e: print("PHONE lost the page:", e, "FATAL" in sh("logcat", "-d", "-b", "crash")); time.sleep(3); ws = dial()
     time.sleep(2)
-print("PHONE log", [l for l in sh("logcat", "-d").splitlines() if "RemoteElBeit" in l or "remotebeit" in l and " E " in l][-12:], js("VERSION+' '+location.href+' home '+!$('home').hidden+' '+typeof updated"), sh("shell", "run-as", PK, "ls", "files"))
+print("PHONE log", [l[34:] for l in sh("logcat", "-d").splitlines() if "RemoteElBeit:" in l][-12:], js("VERSION+' '+location.href+' home '+!$('home').hidden+' '+typeof updated"), sh("shell", "run-as", PK, "ls", "files"))
 ok(js("VERSION") == want, "phone app updated itself to " + want); time.sleep(3)
 ok(js("typeof RTCPeerConnection==='function'&&isSecureContext&&!!crypto.subtle"), "WebRTC and encryption available")
 ok(js("document.fonts.load('700 20px Alexandria','كمبيوتر').then(f=>f.length>0&&getComputedStyle($('home')).backgroundColor==='rgb(255, 181, 49)')"), "design and typeface load")
