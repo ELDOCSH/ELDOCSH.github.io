@@ -23,16 +23,15 @@ jobs:
       - name: Packaged app can read the screen
         shell: pwsh
         run: |
-          $env:ELECTRON_ENABLE_LOGGING = "1"
-          $p = Start-Process -Wait -PassThru -FilePath "dist/win-unpacked/Remote ElBeit.exe" -ArgumentList "--readtest=$PWD\read.txt" -RedirectStandardOutput o.txt -RedirectStandardError e.txt
-          echo "DIAG exit $($p.ExitCode)"; Get-Content o.txt, e.txt | ForEach-Object { "DIAG $_" }; Get-Content "$env:APPDATA\Remote ElBeit\boot-errors.txt" -ErrorAction SilentlyContinue | ForEach-Object { "DIAG $_" }; Get-ChildItem dist/win-unpacked/resources -Recurse -Depth 2 | Select-Object -First 25 | ForEach-Object { "DIAG $($_.FullName)" }
+          Copy-Item dist/win-unpacked "C:\Program Files\Remote ElBeit" -Recurse
+          Start-Process -Wait -FilePath "C:\Program Files\Remote ElBeit\Remote ElBeit.exe" -ArgumentList "--readtest=$PWD\read.txt"
           Get-Content read.txt; if (-not ((Get-Content read.txt) -match '^OK')) { exit 1 }
       - name: Packaged app updates itself
         shell: pwsh
         env: { RB_UPDATES: "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/updates/" }
         run: |
           $want = (Get-Content ../updates/latest.json | ConvertFrom-Json).version
-          Start-Process -FilePath "dist/win-unpacked/Remote ElBeit.exe" -ArgumentList "--hidden"
+          Start-Process -FilePath "C:\Program Files\Remote ElBeit\Remote ElBeit.exe" -ArgumentList "--hidden"
           $log = "$env:APPDATA\Remote ElBeit\log.txt"; $ok = $false
           for ($i = 0; $i -lt 90; $i++) { Start-Sleep 2; if ((Test-Path $log) -and (Get-Content $log -Raw) -match "running version $want") { $ok = $true; break } }
           Get-Content $log; if (-not $ok) { echo "UPDATE FAIL"; exit 1 }; echo "UPDATE OK $want"; Stop-Process -Name "Remote ElBeit" -Force

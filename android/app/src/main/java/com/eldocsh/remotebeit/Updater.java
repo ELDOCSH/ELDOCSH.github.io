@@ -58,7 +58,10 @@ class Updater {
     return true;
   }
 
-  void fine() { prefs.edit().putInt("tries", 0).apply(); }
+  void fine() {
+    Log.i("RemoteElBeit", "page is up, version " + version);
+    prefs.edit().putInt("tries", 0).apply();
+  }
 
   InputStream open(String name) throws IOException {
     File dir = live;
@@ -78,6 +81,7 @@ class Updater {
         if (!s.verify(Base64.decode(get("latest.sig", 1000), Base64.DEFAULT))) throw new SecurityException("bad signature");
         JSONObject m = new JSONObject(new String(text, "UTF-8"));
         String v = m.getString("version");
+        Log.i("RemoteElBeit", "running " + version + ", newest " + v);
         if (!v.matches("\\d+\\.\\d+\\.\\d+") || number(v) <= number(version) || v.equals(prefs.getString("bad", "")) || m.getJSONObject("shell").getInt("android") > SHELL) return;
         byte[] data = get("update-" + v + ".gz", 40000000);
         StringBuilder hash = new StringBuilder();
@@ -97,8 +101,9 @@ class Updater {
         File[] old = context.getFilesDir().listFiles((d, n) -> n.startsWith("live-") && !n.equals("live-" + v) && !n.equals("live-" + version));
         if (old != null) for (File f : old) wipe(f);
         prefs.edit().putString("now", v).putInt("tries", 0).commit();
+        Log.i("RemoteElBeit", "update " + v + " is ready");
         ready.accept(v);
-      } catch (Exception e) { Log.w("RemoteElBeit", "update: " + e.getMessage()); }
+      } catch (Exception e) { Log.w("RemoteElBeit", "update: " + e); }
     }).start();
   }
 
