@@ -52,9 +52,10 @@ live.restart = (...args) => { app.relaunch({ args: [...process.argv.slice(1).fil
 global.live = live;
 // let an updated copy find the libraries that came with the program
 process.env.NODE_PATH = [path.join(__dirname.replace('app.asar', 'app.asar.unpacked'), 'node_modules'), path.join(__dirname, 'node_modules')].join(path.delimiter); Module._initPaths();
+const oops = e => { try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.appendFileSync(path.join(app.getPath('userData'), 'boot-errors.txt'), new Date().toISOString() + ' ' + (e?.stack || e) + '\r\n'); } catch {} };
 if (!process.argv.some(a => /^--(selftest|readtest)/.test(a)) && !app.requestSingleInstanceLock()) app.exit(0);
 else {
   const dir = process.argv.includes('--selftest') ? __dirname : choose();
   if (dir !== __dirname) live.watch = setTimeout(() => live.restart('--hidden'), 90000);     // it never said it was fine: the next start goes back
-  try { require(path.join(dir, 'main.js')); } catch (e) { if (dir === __dirname) throw e; live.restart('--hidden'); }
+  try { require(path.join(dir, 'main.js')); } catch (e) { oops(e); if (dir === __dirname) throw e; live.restart('--hidden'); }
 }

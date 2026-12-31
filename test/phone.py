@@ -10,7 +10,11 @@ sh("shell", "am", "start", "-W", "-n", PK + "/.MainActivity"); time.sleep(8)
 pid = sh("shell", "pidof", PK).strip(); assert pid, "app is not running"
 sh("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
 page = json.load(urllib.request.urlopen("http://127.0.0.1:9333/json"))[0]; print("page", page["url"])
-ws = websocket.create_connection(page["webSocketDebuggerUrl"], suppress_origin=True, timeout=60); n = 0
+def dial():
+    pid = sh("shell", "pidof", PK).strip(); assert pid, "app died: " + sh("logcat", "-d", "-b", "crash")[-3000:]
+    sh("forward", "tcp:9333", f"localabstract:webview_devtools_remote_{pid}")
+    return websocket.create_connection(json.load(urllib.request.urlopen("http://127.0.0.1:9333/json"))[0]["webSocketDebuggerUrl"], suppress_origin=True, timeout=60)
+ws = dial(); n = 0
 def js(e):
     global n; n += 1
     ws.send(json.dumps({"id": n, "method": "Runtime.evaluate", "params": {"expression": e, "awaitPromise": True, "returnByValue": True, "userGesture": True}}))
@@ -22,7 +26,12 @@ def js(e):
 def ok(c, t): print("ok  " if c else "FAIL", t); assert c, t
 want = json.load(open("updates/latest.json"))["version"]; t = time.time()
 print("PHONE starts as", js("VERSION"))
-while js("typeof VERSION==='undefined'?'':VERSION") != want and time.time() - t < 90: time.sleep(2)
+while time.time() - t < 90:
+    try:
+        if js("typeof VERSION==='undefined'?'':VERSION") == want: break
+    except (websocket.WebSocketException, OSError) as e: print("PHONE lost the page:", e, "FATAL" in sh("logcat", "-d", "-b", "crash")); time.sleep(3); ws = dial()
+    time.sleep(2)
+print("PHONE log", sh("logcat", "-d", "-s", "RemoteElBeit", "AndroidRuntime")[-1500:])
 ok(js("VERSION") == want, "phone app updated itself to " + want); time.sleep(3)
 ok(js("typeof RTCPeerConnection==='function'&&isSecureContext&&!!crypto.subtle"), "WebRTC and encryption available")
 ok(js("document.fonts.load('700 20px Alexandria','كمبيوتر').then(f=>f.length>0&&getComputedStyle($('home')).backgroundColor==='rgb(255, 181, 49)')"), "design and typeface load")
