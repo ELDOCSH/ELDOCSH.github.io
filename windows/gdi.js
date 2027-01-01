@@ -9,7 +9,7 @@ const Blt = g.func('int __stdcall BitBlt(void* d, int x, int y, int w, int h, vo
 const DeleteObject = g.func('int __stdcall DeleteObject(void* o)'), DeleteDC = g.func('int __stdcall DeleteDC(void* dc)');
 const Copy = koffi.load('kernel32.dll').func('void __stdcall RtlMoveMemory(void* to, void* from, size_t n)');     // Electron forbids looking at Windows' memory in place
 const BAND = 16;
-let rect = workerData.rect, free = 2, last = null, lastAt = 0, dc, mem, bmp, old, live = null, bitsAt = null, size = '', n = 0, spent = 0, sent = 0, t1 = Date.now();
+let usual = 0, rect = workerData.rect, free = 2, last = null, lastAt = 0, dc, mem, bmp, old, live = null, bitsAt = null, size = '', n = 0, spent = 0, sent = 0, t1 = Date.now();
 function setup() {
   close(); const { width: w, height: h } = rect; dc = GetDC(null); mem = MemDC(dc);
   const info = Buffer.alloc(44); info.writeUInt32LE(40, 0); info.writeInt32LE(w, 4); info.writeInt32LE(-h, 8); info.writeUInt16LE(1, 12); info.writeUInt16LE(32, 14);
@@ -28,10 +28,14 @@ function tick() {
       while (top < h && same(top)) top += BAND;
       if (top < h) { let y = Math.floor((h - 1) / BAND) * BAND; while (y > top && same(y)) y -= BAND; bottom = Math.min(h, y + BAND); }
     } else last = Buffer.allocUnsafeSlow(live.length);
+    let jump = false; if (top < h && n) {        // did most of the screen turn into something else, beyond what always moves?
+      let c = 0; for (let y = top; y < bottom; y += 32) for (let x = (y >> 5 & 1) * 16; x < w; x += 32) { const i = y * row + x * 4; if (live.readUInt32LE(i) !== last.readUInt32LE(i)) c++; }
+      c /= Math.ceil(w / 32) * Math.ceil(h / 32); jump = c > .3 && c - usual > .2; usual += (c - usual) * .08;
+    }
     if (top < h) live.copy(last, top * row, top * row, bottom * row);
     if (top < h || t0 - lastAt > 1000) {
       if (top >= h) { top = 0; bottom = BAND; }
-      const b = Buffer.allocUnsafeSlow((bottom - top) * row); last.copy(b, 0, top * row, bottom * row); lastAt = t0; free--; sent++; parentPort.postMessage({ w, h, y: top, b }, [b.buffer]);
+      const b = Buffer.allocUnsafeSlow((bottom - top) * row); last.copy(b, 0, top * row, bottom * row); lastAt = t0; free--; sent++; parentPort.postMessage({ w, h, y: top, b, jump }, [b.buffer]);
     }
     n++; spent += Date.now() - t0; if (t0 - t1 > 10000) { parentPort.postMessage({ note: `reader ${n} looks ${sent} sent, ${Math.round(spent / n)} ms each` }); n = spent = sent = 0; t1 = t0; }
   } catch (e) { close(); parentPort.postMessage({ err: e.message }); wait = 500; }

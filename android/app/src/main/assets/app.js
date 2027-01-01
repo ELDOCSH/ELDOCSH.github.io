@@ -42,21 +42,25 @@ function grow(el, go) {
   document.startViewTransition(() => { el.style.viewTransitionName = ''; $('mid').style.viewTransitionName = ''; go(); });
 }
 /* ---------- the account ---------- */
-const UP = 'شغال دلوقتي', near = new Set(); let finder, findT, findN = 0;
+const UP = 'شغال دلوقتي', near = new Set(); let finder, findT, findN = 0, found = null, seek = null;
 let dev = localStorage.dev; if (!dev) localStorage.dev = dev = rand(9);
 function acct() { try { return JSON.parse(localStorage.acct || 'null'); } catch { return null; } }
 function look4() {        // ask which computers with this account are on
-  clearInterval(findT); finder?.close(); finder = null; near.clear(); const a = acct(); if (!a) return;
+  quiet(); near.clear(); const a = acct(); if (!a) { if (!want) { signal?.close(); signal = null; } return; }
   const me = rand(12), to = `rb1/${a.room}/h`; findN = 0;
   const ask = () => { if (!finder) return; finder.send(to, 'acct', { t: 'who', sid: me }); if (++findN === 5 && !near.size && !$('home').hidden) $('msg').textContent = finder.online() ? 'مفيش كمبيوتر شغال بالحساب ده. افتح البرنامج على الكمبيوتر، وراجع إن الاسم والباسورد زي بعض بالظبط.' : 'الجهاز ده مش واصل للنت.'; };
-  finder = new Signal(`rb1/${a.room}/c-${me}`, id => id === 'acct' && a.key, (_, m) => {
+  found = m => {
+    if (m.sid !== me) return;
     if (m.t !== 'here' || typeof m.pc !== 'string' || m.pc === new URLSearchParams(location.search).get('self') || near.has(m.pc)) return;
     near.add(m.pc); const l = pcs(), old = l.find(x => uid(x) === m.pc), p = { ...old, pc: m.pc, room: a.room, id: 'acct', key: a.key, name: String(m.name).slice(0, 60) };
     keep(old ? l.map(x => x === old ? p : x) : [...l, p]); if (!$('home').hidden) paintHome();
-  }, on => { if (on) ask(); });
+  };
+  seek = ask; finder = line(); finder.relisten([`rb1/${a.room}/c-${me}`]); if (finder.online()) ask();
   findT = setInterval(ask, 3000);
 }
-function quiet() { clearInterval(findT); finder?.close(); finder = null; }
+function quiet() { clearInterval(findT); finder = found = seek = null; }
+/* The relay sockets opened on the home page are kept for the session: opening a computer then needs no new handshakes. */
+const line = () => signal ||= new Signal([], id => id === 'acct' && acct()?.key || id === pcinfo?.id && pcinfo.key, (_, m) => { found?.(m); inbox?.(m); }, on => { if (on) { seek?.(); inbox?.({ t: 'up' }); } });
 $('see').onchange = e => { $('upass').type = e.target.checked ? 'text' : 'password'; };
 $('login').onsubmit = async e => {
   e.preventDefault(); const n = $('uname').value, p = $('upass').value, bad = weak(n, p), b = $('login').querySelector('button'); if (bad) { $('msg').textContent = bad; return; }
@@ -100,7 +104,7 @@ let wasLive = false;
 function enter(p) { quiet(); wasLive = false; pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; turnPhone(); if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
 function leave(text) { if (desktop && document.fullscreenElement) document.exitFullscreen().catch(() => {}); soft = false; winKb(false); typer.blur(); snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
 function drop() {
-  clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; if (!want) { signal?.close(); signal = null; }
+  clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; twice = false; inSeq = 0;
   if (pc) { pc.onconnectionstatechange = null; pc.close(); } pc = moves = ctl = null;
 }
 function retry(quick) {
@@ -113,12 +117,13 @@ function retry(quick) {
 let stage1 = '';
 function connect() {
   drop(); if (!want) return; const me = sid = rand(12), info = pcinfo, to = `rb1/${info.room}/h`;
-  const hello = () => { if (me !== sid || pc) return; s.send(to, info.id, { t: 'hello', sid: me, name: phoneName(), v: 3, dev, pc: info.pc, soft }); step(s.online() ? 'ask' : 'net'); };
+  const hello = () => { if (me !== sid || pc) return; s.send(to, info.id, { t: 'hello', sid: me, name: phoneName(), v: 3, dev, pc: info.pc, soft, tr: 1 }); step(s.online() ? 'ask' : 'net'); };
   // The relays stay connected between attempts, so each attempt starts at once.
-  const s = signal ||= new Signal([], id => id === pcinfo.id && pcinfo.key, (_, m) => inbox?.(m), on => { if (on) inbox?.({ t: 'up' }); });
+  const s = line(); early = [];
   inbox = m => {
     if (me !== sid) return; if (m.t === 'up') return hello();
     if (m.sid !== me) return; if (m.t === 'busy') { step('wait'); return; }
+    if (m.t === 'ice') { for (const c of m.c) addIce(c); return; }
     if (m.t === 'offer' && !pc) { step('join'); accept(m, me, info, to).catch(() => { if (me === sid) retry(); }); }
   };
   s.relisten([`rb1/${info.room}/c-${me}`]); hello();
@@ -131,6 +136,8 @@ function step(k) { if (stage1 === k || live || wasLive || since > Date.now()) re
 /* Android hides the phone's own Wi-Fi address behind a made-up ".local" name that Windows often
    cannot look up, so put the real address back. */
 function realIp(sdp) { let ip; try { ip = window.Native?.ip(); } catch {} return ip ? sdp.replace(/(a=candidate:\S+ \d udp \d+ )\S+\.local /gi, '$1' + ip + ' ') : sdp; }
+let early = [];      // addresses that overtook the offer
+function addIce(c) { if (typeof c !== 'string') return; if (pc?.remoteDescription) pc.addIceCandidate({ candidate: c, sdpMLineIndex: 0 }).catch(() => {}); else early.push(c); }
 async function accept(m, me, info, to) {
   const p = pc = new RTCPeerConnection({ iceServers: m.ice || STUN, iceTransportPolicy: window.RB_RELAY ? 'relay' : 'all' });
   p.ontrack = e => {
@@ -149,8 +156,10 @@ async function accept(m, me, info, to) {
     const up = () => { if (p !== pc) return; clearTimeout(timer); clearInterval(again); live = wasLive = true; tries = 0; failed = false; heard = Date.now(); stage1 = ''; send({ t: 'q', v: set.q }); send({ t: 'clipon', v: set.clip }); clipOut(); waker?.close(); if (!set.seen) guide(); };
     ctl.readyState === 'open' ? up() : ctl.onopen = up;
   };
-  await p.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await p.setLocalDescription(await p.createAnswer()); await gathered(p, 2500);
-  if (p === pc) signal?.send(to, info.id, { t: 'answer', sid: me, sdp: realIp(p.localDescription.sdp) });
+  await p.setRemoteDescription({ type: 'offer', sdp: m.sdp }); for (const c of early.splice(0)) addIce(c);
+  const more = trickle(p, c => signal?.send(to, info.id, { t: 'ice', sid: me, c: c.map(x => realIp('a=' + x + ' ').slice(2).trim()) }));
+  await p.setLocalDescription(await p.createAnswer()); await (m.tr ? soon(p) : gathered(p, 2500));
+  if (p === pc) signal?.send(to, info.id, { t: 'answer', sid: me, sdp: realIp(p.localDescription.sdp) }); if (m.tr) more();
 }
 /* The computer may be sending while the picture here stands still: the phone paused it, or its decoder
    got stuck. Compare what was sent, what was decoded and what was shown, and mend it step by step. */
@@ -167,21 +176,33 @@ setInterval(async () => {
   else if (k === 4) { const o = video.srcObject; video.srcObject = null; video.srcObject = new MediaStream(o.getVideoTracks()); video.play().catch(() => {}); send({ t: 'key' }); }
   else if (k >= 6) { soft = true; retry(true); }            // give up on this decoder: reconnect with the plain one
 }, 1000);
-let heard = 0;
+let heard = 0, before = {};
+setInterval(async () => {
+  if (!live || document.hidden || !pc) return; const p = pc; let v; (await p.getStats()).forEach(s => { if (s.type === 'inbound-rtp' && s.kind === 'video') v = s; }); if (!v || p !== pc) return;
+  const d = k => (v[k] || 0) - (before[k] || 0), ms = (a, b) => Math.round(d(a) / Math.max(1, d(b)) * 1000);
+  send({ t: 'sees', wait: ms('jitterBufferDelay', 'jitterBufferEmittedCount'), dec: ms('totalDecodeTime', 'framesDecoded'), lost: d('packetsLost'), stop: d('freezeCount'), drop: d('framesDropped'), rtt: lastPing, hevc: RTCRtpReceiver.getCapabilities('video').codecs.some(c => /h265/i.test(c.mimeType)) }); before = v;
+}, 10000);
+let lastPing = 0;
 function message(m) {
   heard = Date.now();
   if (m.t === 's') { locked = m.locked; $('mon').hidden = m.mons < 2; say(locked ? LOCK : video.videoWidth ? '' : 'اتوصلنا، مستني صورة الشاشة…'); }
   else if (m.t === 'at') { if (!placed || m.f) moveLocal(m.x, m.y); placed = true; }
   else if (m.t === 'clip') clipIn(m.s);
-  else if (m.t === 'info') { pcinfo = { ...pcinfo, macs: m.macs, wake: m.wake }; keep(pcs().map(x => uid(x) === uid(pcinfo) ? pcinfo : x)); }
+  else if (m.t === 'info') { twice = !!m.sure; pcinfo = { ...pcinfo, macs: m.macs, wake: m.wake }; keep(pcs().map(x => uid(x) === uid(pcinfo) ? pcinfo : x)); }
   else if (m.t === 'nopic') say('الكمبيوتر متوصل، بس الويندوز رافض يدّي صورة الشاشة. اقفل البرنامج على الكمبيوتر وافتحه تاني.');
   else if (m.t === 'nofile') xfer('ما اخترتش ملف');
-  else if (m.t === 'pong') { if (m.f != null) sentThere = m.f; $('ping').textContent = Math.round(performance.now() - m.at) + ' ms'; }
+  else if (m.t === 'pong') { if (m.f != null) sentThere = m.f; lastPing = Math.round(performance.now() - m.at); $('ping').textContent = lastPing + ' ms'; }
   else if (m.t === 'paired' && !pcinfo.pc) { pcinfo = { room: m.room, name: m.name, id: m.id, key: m.key }; keep([pcinfo, ...pcs().filter(x => x.room !== pcinfo.room)]); }
   else if (m.t === 'replaced') { drop(); want = false; say('الكمبيوتر اتقفل من هناك أو اتفتح من موبايل تاني.', 'افتحه هنا', () => enter(pcinfo)); }
 }
 let placed = false;
-const send = m => { if (live && ctl?.readyState === 'open') ctl.send(JSON.stringify(m)); };
+/* On mobile data a lost packet costs the reliable channel half a second. So clicks and keys also go twice over the
+   fast one; they are numbered, and the computer does each of them once and in order. */
+let twice = false, inSeq = 0; const ACTS = new Set(['b', 'tap', 'k', 'w', 'x', 'up']);
+const send = m => {
+  if (!live || ctl?.readyState !== 'open') return; if (!twice || !ACTS.has(m.t)) return ctl.send(JSON.stringify(m));
+  const s = JSON.stringify({ ...m, i: ++inSeq }), c = moves, go = () => { if (c === moves && c?.readyState === 'open' && c.bufferedAmount < 8000) c.send(s); }; if (s.length < 900) { go(); setTimeout(go, 35); } ctl.send(s);
+};
 setInterval(() => { if (!live) return; if (Date.now() - heard > 6000) return retry(true); send({ t: 'ping', at: performance.now() }); }, 1500);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { send({ t: 'idle', v: true }); send({ t: 'up' }); clearMods(); endHeld(); noDrag(); } else { heard = Date.now(); freshEye(); send({ t: 'idle', v: false }); if (video.srcObject) video.play().catch(() => {}); if (want && pc?.connectionState !== 'connected') { tries = 0; since = Date.now(); connect(); } } });
 addEventListener('online', () => { if (want) { tries = 0; connect(); } });

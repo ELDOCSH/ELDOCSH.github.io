@@ -110,6 +110,13 @@ function weak(name, p) {
   return '';
 }
 
+/* Just long enough for this device's own addresses; the public ones follow by themselves as they are found. */
+const soon = pc => new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); setTimeout(ok, 400); pc.addEventListener('icecandidate', () => setTimeout(ok, 40)); });
+function trickle(pc, send) {
+  let all = [], out = [], t, on = false; const go = () => { t = null; if (on && out.length) send(out.splice(0)); };
+  pc.addEventListener('icecandidate', e => { if (!e.candidate?.candidate) return; all.push(e.candidate.candidate); out.push(e.candidate.candidate); t ||= setTimeout(go, 30); });
+  return again => { on = true; if (again) out = [...all]; go(); };
+}
 /* Wait for our public address, but not for slow or unreachable STUN/TURN servers. */
 const gathered = (pc, ms) => new Promise(ok => {
   if (pc.iceGatheringState === 'complete') return ok();

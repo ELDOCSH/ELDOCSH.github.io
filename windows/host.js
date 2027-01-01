@@ -61,7 +61,7 @@ async function justSound() {
 }
 rb.onframe(async f => {
   if (f.err) { gdiFirst?.no(new Error(f.err)); return; }
-  gdiHeight = f.h; try { if (gdiOut) {
+  gdiHeight = f.h; if (f.jump && active?.far) await Promise.race([leap(), new Promise(r => setTimeout(r, 60))]); try { if (gdiOut) {
     if (!whole || whole.length !== f.w * f.h * 4) whole = new Uint8Array(f.w * f.h * 4); whole.set(f.b, f.y * f.w * 4);
     const v = new VideoFrame(whole, { format: 'BGRX', codedWidth: f.w, codedHeight: f.h, timestamp: Math.round(performance.now() * 1000) }); gdiOut.write(v).catch(() => {}); gdiFirst?.ok(); } } catch (e) { gdiFirst?.no(e); }
   rb.gdiNext();
@@ -99,7 +99,7 @@ async function hint(p, again) {
   const c = v.getParameters(); if (!c.encodings?.length) return;
   c.degradationPreference = 'maintain-resolution';
   const h = t === gdiTrack ? gdiHeight : t.getSettings().height || 1080;
-  Object.assign(c.encodings[0], { maxBitrate: (p.relayed ? { auto: 2.5e6, fast: 1.2e6, sharp: 6e6 } : { auto: 25e6, fast: 6e6, sharp: 50e6 })[p.q], active: !p.idle && !p.off, maxFramerate: p.relayed ? 24 : p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: p.q === 'fast' ? Math.max(1, h / 720) : 1, priority: 'high', networkPriority: 'high' });
+  Object.assign(c.encodings[0], { maxBitrate: (p.relayed ? { auto: 2.5e6, fast: 1.2e6, sharp: 6e6 } : { auto: 25e6, fast: 6e6, sharp: 50e6 })[p.q], active: !p.idle && !p.off, maxFramerate: p.relayed ? 24 : p.far ? 30 : p.q === 'sharp' ? 30 : 60, scaleResolutionDownBy: Math.max(1, h / (p.leap ? (p.line || 0) < 1.4e6 ? 450 : 600 : p.q === 'fast' ? (p.fit || 1) > 1.3 ? 540 : 720 : p.q === 'sharp' ? 9999 : 1080 / (p.fit || 1))), priority: 'high', networkPriority: 'high' });
   await v.setParameters(c).catch(async e => { if (!again) { await new Promise(r => setTimeout(r, 200)); return hint(p, true); } rb.log('quality ' + e.message); });
 }
 /* switching the picture off and on makes the encoder start over with a whole frame */
@@ -115,12 +115,28 @@ async function roomy(p) {
     await p.pc.setRemoteDescription({ type: 'answer', sdp: p.answer.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=25000') }); rb.log('home network: high quality from the start');
   } catch (e) { rb.log('roomy ' + e.message); }
 }
+/* When a whole new page appears and the line is narrow, show it at once with fewer dots, and sharpen it as soon as the hand rests. */
+async function leap() {
+  const p = active; if (!p?.far || p.q === 'sharp') return; p.leapAt = Date.now(); if (p.leap) return; p.leap = true; p.leaps = (p.leaps || 0) + 1;
+  const t = setInterval(() => { const now = Date.now(); if (peers.has(p.sid) && now - p.leapAt < 500 || now - (p.hand || 0) < 1100 && now - p.leapAt < 6000) return; clearInterval(t); p.leap = false; if (peers.has(p.sid)) hint(p); }, 100);
+  await hint(p);
+}
+/* Away from home, every opened window has to squeeze through a narrow line. Fewer dots on a slow line show it in half the time;
+   when the line gets better the full picture comes back. At home nothing changes. */
+setInterval(async () => {
+  const p = active; if (!p?.pc || p.idle || p.off) return; let o, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; }); if (!o || !pair) return;
+  const k = [pair.localCandidateId, pair.remoteCandidateId].map(i => s.get(i)?.candidateType), relayed = k.includes('relay'), far = !p.wide && (pair.currentRoundTripTime || 0) > .03; let fit = p.fit || 1;
+  p.line = p.line ? p.line * .8 + (o.targetBitrate || 0) * .2 : o.targetBitrate || 0; const now = Date.now(), b = p.line / 1e6, held = now - (p.fitAt || 0);
+  const want = !far ? 1 : b < 1 ? 1.5 : b < 1.6 ? 1.2 : 1;
+  if (want > fit && held > 4000 || want < fit && held > 15000 && (!far || b > (fit > 1.3 ? 1.2 : 1.9)) || !p.fitAt && far) { fit = p.fitAt ? want : 1.2; p.fitAt = now; }
+  if (fit !== (p.fit || 1) || far !== !!p.far || relayed !== !!p.relayed) { p.fit = fit; p.far = far; p.relayed = relayed; hint(p); }
+}, 1000);
 /* one line in the log now and then, enough to see why a picture is slow or soft */
 setInterval(async () => {
   if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
   const b = Math.round((o.bytesSent - (p.sent || 0)) * 8 / 10000 / 1000 * 10) / 10; p.sent = o.bytesSent;
-  const far = [pair?.localCandidateId, pair?.remoteCandidateId].some(i => s.get(i)?.candidateType === 'relay'); if (far !== !!p.relayed) { p.relayed = far; hint(p); }
   rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} aim ${Math.round((o.targetBitrate || 0) / 1e5) / 10} blur ${Math.round(((o.qpSum || 0) - (p.qp || 0)) / Math.max(1, o.framesEncoded - (p.enc || 0)))} via ${s.get(pair?.localCandidateId)?.candidateType}/${s.get(pair?.remoteCandidateId)?.candidateType} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
+  const d = k => (o[k] || 0) - (p.o?.[k] || 0); rb.log(`line: whole frames ${d('keyFramesEncoded')}, asked ${d('pliCount')}, resent ${d('retransmittedPacketsSent')} of ${d('packetsSent')}, jumps ${p.leaps || 0}, queue ${Math.round(d('totalPacketSendDelay') / Math.max(1, d('packetsSent')) * 1000)} ms, room ${Math.round((pair?.availableOutgoingBitrate || 0) / 1e5) / 10}`); p.o = o;
   p.qp = o.qpSum || 0; p.enc = o.framesEncoded;
 }, 10000);
 
@@ -130,9 +146,10 @@ async function hello(id, m, at) {
   let p = peers.get(m.sid); const to = at.replace(/h$/, 'c-' + m.sid);
   if (m.t === 'who') { if (id === 'acct') signal.send(to, id, { t: 'here', sid: m.sid, pc: cfg.room, name: cfg.name }); return; }
   if (m.t === 'hello' && m.pc && m.pc !== cfg.room) return;
-  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') { p.answer = m.sdp; await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=8000') }).catch(() => end(p)); } return; }
+  if (m.t === 'ice') { if (p && p.id === id && Array.isArray(m.c)) for (const c of m.c.slice(0, 40)) if (typeof c === 'string') { if (p.pc?.remoteDescription) p.pc.addIceCandidate({ candidate: c, sdpMLineIndex: 0 }).catch(() => {}); else (p.early ||= []).push(c); } return; }
+  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') { p.answer = m.sdp; await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=3000') }).then(() => { for (const c of p.early?.splice(0) || []) p.pc.addIceCandidate({ candidate: c, sdpMLineIndex: 0 }).catch(() => {}); }).catch(() => end(p)); } return; }
   if (m.t !== 'hello') return;
-  if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
+  if (p) { if (p.offer && p.id === id) { signal.send(to, id, p.offer); p.more?.(true); } return; }
   for (const o of peers.values()) if (o !== active && o.id === id && o.dev === m.dev) end(o);
   p = { sid: m.sid, id, dev: String(m.dev || id).slice(0, 40), name: String(m.name || 'موبايل').slice(0, 40), soft: !!m.soft, key: keyOf(id), senders: {}, q: 'auto' }; peers.set(m.sid, p);
   clearTimeout(idle); p.timer = setTimeout(() => end(p), 25000);
@@ -151,9 +168,10 @@ async function hello(id, m, at) {
     p.seq = -1; moves.onmessage = p.ctl.onmessage = e => message(p, e.data);
     pc.ondatachannel = e => receive(p, e.channel);
     p.ctl.onclose = () => end(p); p.ctl.onopen = () => opened(p);
-    await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 2500);
-    p.offer = { t: 'offer', sid: p.sid, sdp: await rb.openPorts(pc.localDescription.sdp), ice };
-    signal.send(to, id, p.offer);
+    const more = trickle(pc, c => signal.send(to, id, { t: 'ice', sid: p.sid, c }));
+    await pc.setLocalDescription(await pc.createOffer()); await (m.tr ? soon(pc) : gathered(pc, 2500));
+    p.offer = { t: 'offer', sid: p.sid, sdp: await rb.openPorts(pc.localDescription.sdp), ice, tr: m.tr ? 1 : 0 };
+    await signal.send(to, id, p.offer); if (m.tr) { p.more = more; more(); }
   } catch (e) { rb.log('offer failed ' + e.message); end(p); }
 }
 async function opened(p) {
@@ -167,18 +185,25 @@ async function opened(p) {
   }
   if (p.id === 'acct') rb.paired().then(v => { $('auto').checked = v; });
   if (!cfg.wake) { cfg.wake = rand(32); await save(); }
-  tell(p, { t: 'info', macs: await rb.macs(), wake: cfg.wake });
-  hint(p); setTimeout(() => roomy(p), 1500); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
+  tell(p, { t: 'info', sure: 1, macs: await rb.macs(), wake: cfg.wake });
+  hint(p); setTimeout(() => roomy(p), 500); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
   rb.connected(p.name); $('who').textContent = p.name + ' متحكم في الكمبيوتر دلوقتي'; $('live').hidden = false; devices();
 }
 const tell = (p, m) => { if (p.ctl?.readyState === 'open') p.ctl.send(JSON.stringify(m)); };
 function message(p, raw) {
   if (p !== active || raw.length > 320000) return;
   let m; try { m = JSON.parse(raw); } catch { return; }
+  if (!Number.isInteger(m?.i)) return act(p, m);
+  if (m.i <= (p.did ||= 0) || m.i > p.did + 500) return; (p.todo ||= new Map()).set(m.i, m);      // each click once, in order, whichever copy came first
+  while ((m = p.todo.get(p.did + 1))) { p.todo.delete(++p.did); act(p, m); }
+}
+function act(p, m) {
+  if (['b', 'tap', 'k', 'w', 'x'].includes(m.t)) p.hand = Date.now();
   if ('n' in m) { if (!(m.n > p.seq)) return void (m.t === 'b' && rb.input({ t: 'b', b: m.b, d: m.d })); p.seq = m.n; }
   if (m.t === 'q' && ['auto', 'fast', 'sharp'].includes(m.v)) { p.q = m.v; hint(p); }
   else if (m.t === 'ping') { tell(p, { t: 'pong', at: m.at, f: p.frames || 0 }); p.pc.getStats(p.senders.video.track).then(s => s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') p.frames = r.framesSent; })).catch(() => {}); }
   else if (m.t === 'stuck') rb.log('picture stood still on the phone: decoded ' + (m.dec | 0) + ' shown ' + (m.seen | 0) + ' paused ' + !!m.paused + ' try ' + (m.k | 0));
+  else if (m.t === 'sees') rb.log(`there: waits ${m.wait | 0} ms, decodes ${m.dec | 0} ms, lost ${m.lost | 0}, stops ${m.stop | 0}, dropped ${m.drop | 0}, answer ${m.rtt | 0} ms, hevc here ${+RTCRtpSender.getCapabilities('video').codecs.some(c => /h265/i.test(c.mimeType))} there ${+!!m.hevc}`);
   else if (m.t === 'idle') { p.idle = !!m.v; hint(p); }              // nobody is looking: send nothing
   else if (m.t === 'key') fresh(p);
   else if (m.t === 'mon') { monitor = (monitor + 1) % mons; swap(); }

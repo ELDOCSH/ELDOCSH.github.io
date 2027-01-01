@@ -6,6 +6,7 @@ const WIN = process.platform === 'win32', TEST = process.argv.includes('--selfte
 let win, viewer, tray, quitting = false, index = 0, sound = true, onlySound = false, target = null, input = () => {}, blocker = null;
 app.setAppUserModelId('com.eldocsh.remotebeit');
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns');
+app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/');      // show each picture the moment it arrives
 if (TEST) app.setPath('userData', path.join(os.tmpdir(), 'rb-test-' + Date.now()));
 const live = global.live || { version: require('./package.json').version, fine() {}, notes: [], check: async () => false };      // from boot.js
 app.on('second-instance', () => { win?.show(); win?.focus(); });
