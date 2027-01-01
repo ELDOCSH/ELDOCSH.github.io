@@ -60,7 +60,7 @@ function quiet() { clearInterval(findT); finder?.close(); finder = null; }
 $('see').onchange = e => { $('upass').type = e.target.checked ? 'text' : 'password'; };
 $('login').onsubmit = async e => {
   e.preventDefault(); const n = $('uname').value, p = $('upass').value, bad = weak(n, p), b = $('login').querySelector('button'); if (bad) { $('msg').textContent = bad; return; }
-  b.disabled = true; $('msg').textContent = 'لحظة…'; try { localStorage.acct = JSON.stringify(await account(n, p)); } finally { b.disabled = false; } $('upass').value = ''; document.activeElement?.blur?.(); home();
+  b.disabled = true; $('msg').textContent = 'لحظة…'; try { localStorage.acct = JSON.stringify(await account(n, p)); navigator.storage?.persist?.().catch(() => {}); } finally { b.disabled = false; } $('upass').value = ''; document.activeElement?.blur?.(); home();
 };
 $('logout').onclick = () => { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); delete localStorage.shots; home(); };
 let eye;
@@ -508,7 +508,8 @@ if (desktop) addEventListener('pointermove', e => {
 $('qual').onclick = e => { const v = e.target.dataset.v; if (!v) return; set.q = v; keepSet(); send({ t: 'q', v }); };
 $('snd').onclick = () => { $('sound').muted = !$('sound').muted; paint(); };
 $('mon').onclick = () => send({ t: 'mon' }); $('out').onclick = () => leave();
-if (window.Desk?.account) { const a = Desk.account(); if (a) localStorage.acct = JSON.stringify(a); else { delete localStorage.acct; keep(pcs().filter(p => !p.pc)); } if (a) $('logout').style.display = 'none'; }
+// The program's own account wins; one typed in this window stays until its owner signs out.
+if (window.Desk?.account) { const a = Desk.account(); if (a) { localStorage.acct = JSON.stringify(a); localStorage.lent = 1; } else if (localStorage.lent) { delete localStorage.lent; delete localStorage.acct; keep(pcs().filter(p => !p.pc)); } if (a) $('logout').style.display = 'none'; }
 setTimeout(() => { try { window.Native?.fine?.(); } catch {} }, 1500);      // tells the updater that this version starts
 window.updated = () => { newer = true; renew(); };
 paint(); set.helper ? helper(true) : home();
