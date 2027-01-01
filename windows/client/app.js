@@ -23,7 +23,7 @@ function paintHome(text) {
   if (!l.length) { const d = document.createElement('div'); d.className = 'pc'; d.append(mine ? screen('بدوّر على كمبيوترك', 'دوّر تاني', 'monitor', () => look4()) : screen('كمبيوترك بحسابك', 'سجل دخول', 'monitor', () => $('uname').focus()), foot()); $('pcs').append(d); }
   for (const p of l) {
     const d = document.createElement('div'); d.className = 'pc';
-    const a = screen(p.name, 'افتحه', 'desk', () => grow(a, () => enter(p)), p.pc ? (near.has(p.pc) ? UP : 'مش باين دلوقتي') : '', shots()[uid(p)]);
+    const a = screen(p.name, 'افتحه', 'desk', () => { if (desktop && set.fs) goFull(); grow(a, () => enter(p)); }, p.pc ? (near.has(p.pc) ? UP : 'مش باين دلوقتي') : '', shots()[uid(p)]);
     const b = make('del', 'امسحه', 'trash', () => { if (b.dataset.sure) { keep(pcs().filter(x => uid(x) !== uid(p))); const all = shots(); delete all[uid(p)]; localStorage.shots = JSON.stringify(all); home(); } else { b.dataset.sure = 1; b.lastChild.textContent = 'متأكد؟'; } });
     d.append(a, foot()); if (p.macs?.length && p.wake) d.append(make('wake', 'شغّله لو مقفول', 'power', () => grow(a, () => wake(p)))); d.append(b); $('pcs').append(d);
   }
@@ -98,7 +98,7 @@ const LOCK = 'الكمبيوتر على شاشة القفل. لازم حد يف�
 function say(text, button, fn) { note.textContent = text || ''; note.hidden = !text; if (button) { const b = document.createElement('button'); b.textContent = button; b.onclick = fn; note.append(b); } }
 let wasLive = false;
 function enter(p) { quiet(); wasLive = false; pcinfo = p; want = true; tries = 0; since = Date.now(); $('home').hidden = true; $('room').hidden = false; turnPhone(); if (desktop) stage.focus(); layout(); say('بفتح ' + p.name + '…'); connect(); }
-function leave(text) { soft = false; winKb(false); typer.blur(); snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
+function leave(text) { if (desktop && document.fullscreenElement) document.exitFullscreen().catch(() => {}); soft = false; winKb(false); typer.blur(); snap(); play(false); sheet(false); want = false; waker?.close(); queue.length = 0; send({ t: 'up' }); const p = pc; pc = null; setTimeout(() => p?.close(), 80); drop(); inbox = null; stage1 = ''; video.srcObject = null; W = 16; H = 9; zoom = 1; home(text); }
 function drop() {
   clearTimeout(timer); clearInterval(again); live = false; clearMods(); held.clear(); noDrag(); sid = null; if (!want) { signal?.close(); signal = null; }
   if (pc) { pc.onconnectionstatechange = null; pc.close(); } pc = moves = ctl = null;
@@ -204,7 +204,8 @@ function draw() {
   const sw = stage.clientWidth, sh = stage.clientHeight - covered(), w = W * scale * zoom, h = H * scale * zoom;
   if ((zoom > 1 || typing) && set.touch === 'pad') { px = clamp(px, sw * .2 - cx * w, sw * .8 - cx * w); py = clamp(py, sh * .25 - cy * h, sh * .75 - cy * h); }
   px = w <= sw ? (sw - w) / 2 : clamp(px, sw - w, 0); py = h <= sh ? (sh - h) / 2 : clamp(py, sh - h, 0);
-  video.style.transform = `translate(${px}px,${py}px) scale(${zoom})`; arrow.style.transform = `translate(${px + cx * w - 2}px,${py + cy * h - 2}px)`;
+  const dot = v => Math.round(v * (devicePixelRatio || 1)) / (devicePixelRatio || 1);      // whole dots only, or letters blur
+  video.style.transform = `translate(${dot(px)}px,${dot(py)}px) scale(${zoom})`; arrow.style.transform = `translate(${px + cx * w - 2}px,${py + cy * h - 2}px)`;
 }
 function moveLocal(x, y) { cx = clamp(x, 0, 1); cy = clamp(y, 0, 1); draw(); }
 function moveTo(x, y) { cx = clamp(x, 0, 1); cy = clamp(y, 0, 1); placed = dirty = true; }
@@ -234,7 +235,7 @@ stage.addEventListener('contextmenu', e => e.preventDefault());
 stage.addEventListener('wheel', e => { e.preventDefault(); const k = e.deltaMode ? 40 : 1.2; wheel(e.deltaX * k, e.deltaY * k); }, { passive: false });
 
 /* ---------- settings kept on this device ---------- */
-const set = { touch: 'pad', speed: 1.2, clip: true, arrows: false, hidden: false, seen: false, kb: 'phone', tpad: true, land: false, q: 'auto', fab: [.94, .8], helper: false };
+const set = { touch: 'pad', speed: 1.2, clip: true, arrows: false, hidden: false, seen: false, fs: true, kb: 'phone', tpad: true, land: false, q: 'auto', fab: [.94, .8], helper: false };
 try { Object.assign(set, JSON.parse(localStorage.set || '{}')); } catch {}
 const keepSet = () => { localStorage.set = JSON.stringify(set); paint(); };
 
@@ -353,7 +354,7 @@ const go = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = k =
 const G = { move: dot(18, 40) + go(32, 34, 66, 16), tap: dot(38, 30) + ring(38, 30), twice: dot(38, 30) + ring(38, 30) + ring(38, 30, 24), hold: dot(20, 32) + ring(20, 32) + go(42, 32, 70, 32), two: dot(26, 30) + ring(26, 30) + dot(56, 30) + ring(56, 30), scroll: dot(26, 40) + dot(50, 40) + go(38, 26, 38, 2), zoom: dot(30, 36) + dot(46, 22) + go(20, 45, 6, 57) + go(56, 13, 70, 1), press: dot(38, 30) + ring(38, 30) + `<path d="M38 6v-6M62 30h6M8 30h6M38 54v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`, swipe: dot(38, 44) + go(38, 30, 38, 4) };
 function guide() {
   typer.blur();
-  const l = desktop ? [['', 'تبعت ملف', 'اسحبه وارميه على الشاشة'], ['', 'نسخ ولصق', 'انسخ من هنا والصق هناك، والعكس'], ['', 'ألعاب', 'الماوس بيتمسك جوه اللعبة، وEsc بيسيبه']]
+  const l = desktop ? [['', 'تبعت ملف', 'اسحبه وارميه على الشاشة'], ['', 'نسخ ولصق', 'انسخ من هنا والصق هناك، والعكس'], ['', 'الأدوات', 'وقّف الماوس على آخر حرف الشاشة من فوق'], ['', 'ألعاب', 'الماوس بيتمسك جوه اللعبة، وEsc بيسيبه']]
     : set.touch === 'pad' ? [['move', 'حرّك السهم', 'صباع واحد في أي مكان'], ['tap', 'كليك', 'لمسة'], ['twice', 'دبل كليك', 'لمستين ورا بعض'], ['two', 'كليك يمين', 'لمسة بصباعين'], ['hold', 'سحب وتحديد', 'لمسة وبعدها سحب'], ['scroll', 'تمرير', 'صباعين فوق أو تحت'], ['zoom', 'تكبير', 'ابعد صباعينك']]
     : [['tap', 'افتح', 'لمسة على أي حاجة'], ['press', 'كليك يمين', 'ضغطة طويلة'], ['hold', 'سحب وتحديد', 'ضغطة طويلة وسحب'], ['swipe', 'تمرير', 'صباع واحد، ولو مكبّر يحرّك الشاشة'], ['zoom', 'تكبير', 'ابعد صباعينك']];
   $('gtitle').textContent = desktop ? 'قبل ما تبدأ' : 'صوابعك هي الماوس'; $('glist').textContent = ''; $('glist').classList.toggle('text', desktop); $('glist').style.setProperty('--n', l.length);
@@ -493,7 +494,16 @@ for (let i = 0; i < 10; i++) { VK['Digit' + i] = 48 + i; VK['Numpad' + i] = 96 +
 for (let i = 1; i < 25; i++) VK['F' + i] = 111 + i;
 for (const [ev, d] of [['keydown', 1], ['keyup', 0]]) stage.addEventListener(ev, e => { if (e.target !== stage || !VK[e.code]) return; e.preventDefault(); send({ t: 'k', c: VK[e.code], d }); });
 addEventListener('blur', () => { if (desktop) { down.clear(); send({ t: 'up' }); clearMods(); } });
-$('full').onclick = async () => { if (document.fullscreenElement) return document.exitFullscreen(); try { await document.documentElement.requestFullscreen(); await navigator.keyboard.lock(); } catch {} stage.focus(); };
+/* On a laptop the picture takes the whole screen, dot for dot, which is what keeps letters crisp.
+   The tools slide down when the mouse rests on the very top edge. */
+async function goFull() { if (document.fullscreenElement) return; try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { return; } navigator.keyboard?.lock?.().catch(() => {}); }
+$('full').onclick = async () => { if (document.fullscreenElement) { set.fs = false; await document.exitFullscreen(); } else { set.fs = true; await goFull(); } keepSet(); stage.focus(); };
+let peekT = null; const peek = on => { clearTimeout(peekT); peekT = null; $('room').classList.toggle('peek', on); };
+document.addEventListener('fullscreenchange', () => { const on = desktop && !!document.fullscreenElement; $('room').classList.toggle('imm', on); $('full').querySelector('span').textContent = on ? 'نافذة عادية' : 'ملء الشاشة'; peek(false); layout(); });
+if (desktop) addEventListener('pointermove', e => {
+  const c = $('room').classList; if (!c.contains('imm') || gaming) return;
+  if (c.contains('peek')) { if (e.clientY > 84 && $('sheet').hidden) peek(false); } else if (e.clientY > 1) { clearTimeout(peekT); peekT = null; } else peekT ||= setTimeout(() => peek(true), 300);
+}, true);
 
 $('qual').onclick = e => { const v = e.target.dataset.v; if (!v) return; set.q = v; keepSet(); send({ t: 'q', v }); };
 $('snd').onclick = () => { $('sound').muted = !$('sound').muted; paint(); };

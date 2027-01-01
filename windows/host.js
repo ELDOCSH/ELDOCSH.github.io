@@ -104,12 +104,24 @@ async function hint(p, again) {
 }
 /* switching the picture off and on makes the encoder start over with a whole frame */
 async function fresh(p) { if (p.idle || p.off) return; p.off = true; await hint(p); p.off = false; await hint(p); }
+/* On the home network the line is wide, but the browser's estimate never climbs past where it began while the screen asks for less.
+   So begin again from a high estimate; it still backs off by itself if the Wi-Fi turns out to be weak. */
+async function roomy(p) {
+  try {
+    if (p.wide || !p.answer) return; const s = await p.pc.getStats(); let pair; s.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+    const t = [pair?.localCandidateId, pair?.remoteCandidateId].map(i => s.get(i)?.candidateType); if (!pair || !(t[0] === 'host' && ['host', 'prflx'].includes(t[1]) || t[1] === 'host' && t[0] === 'prflx') || pair.currentRoundTripTime > .03) return;
+    if (p.pc.signalingState !== 'stable') return; p.wide = true;
+    await p.pc.setLocalDescription(await p.pc.createOffer());      // settled on this side only; nothing the other end needs to know changes
+    await p.pc.setRemoteDescription({ type: 'answer', sdp: p.answer.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=25000') }); rb.log('home network: high quality from the start');
+  } catch (e) { rb.log('roomy ' + e.message); }
+}
 /* one line in the log now and then, enough to see why a picture is slow or soft */
 setInterval(async () => {
   if (!active?.pc) return; const p = active; let o, codec, pair; const s = await p.pc.getStats(); s.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') o = r; if (r.type === 'candidate-pair' && r.nominated) pair = r; }); if (!o) return; codec = s.get(o.codecId)?.mimeType;
   const b = Math.round((o.bytesSent - (p.sent || 0)) * 8 / 10000 / 1000 * 10) / 10; p.sent = o.bytesSent;
   const far = [pair?.localCandidateId, pair?.remoteCandidateId].some(i => s.get(i)?.candidateType === 'relay'); if (far !== !!p.relayed) { p.relayed = far; hint(p); }
-  rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} via ${s.get(pair?.localCandidateId)?.candidateType}/${s.get(pair?.remoteCandidateId)?.candidateType} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
+  rb.log(`video ${o.frameWidth}x${o.frameHeight} ${o.framesPerSecond || 0} fps ${b} Mbit/s ${codec} ${o.encoderImplementation} ${o.powerEfficientEncoder ? 'gpu' : 'cpu'} encode ${Math.round(o.totalEncodeTime / o.framesEncoded * 1000)} ms limit ${o.qualityLimitationReason} aim ${Math.round((o.targetBitrate || 0) / 1e5) / 10} blur ${Math.round(((o.qpSum || 0) - (p.qp || 0)) / Math.max(1, o.framesEncoded - (p.enc || 0)))} via ${s.get(pair?.localCandidateId)?.candidateType}/${s.get(pair?.remoteCandidateId)?.candidateType} rtt ${Math.round((pair?.currentRoundTripTime || 0) * 1000)} ms`);
+  p.qp = o.qpSum || 0; p.enc = o.framesEncoded;
 }, 10000);
 
 /* ---- a phone calls ---- */
@@ -118,7 +130,7 @@ async function hello(id, m, at) {
   let p = peers.get(m.sid); const to = at.replace(/h$/, 'c-' + m.sid);
   if (m.t === 'who') { if (id === 'acct') signal.send(to, id, { t: 'here', sid: m.sid, pc: cfg.room, name: cfg.name }); return; }
   if (m.t === 'hello' && m.pc && m.pc !== cfg.room) return;
-  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=8000') }).catch(() => end(p)); return; }
+  if (m.t === 'answer') { if (p && p.id === id && p.pc.signalingState === 'have-local-offer') { p.answer = m.sdp; await p.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp.replace(/^(a=fmtp:\d+ .*level-asymmetry-allowed.*)$/gm, '$1;x-google-start-bitrate=8000') }).catch(() => end(p)); } return; }
   if (m.t !== 'hello') return;
   if (p) { if (p.offer && p.id === id) signal.send(to, id, p.offer); return; }
   for (const o of peers.values()) if (o !== active && o.id === id && o.dev === m.dev) end(o);
@@ -156,7 +168,7 @@ async function opened(p) {
   if (p.id === 'acct') rb.paired().then(v => { $('auto').checked = v; });
   if (!cfg.wake) { cfg.wake = rand(32); await save(); }
   tell(p, { t: 'info', macs: await rb.macs(), wake: cfg.wake });
-  hint(p); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
+  hint(p); setTimeout(() => roomy(p), 1500); tell(p, { t: 's', locked, mons }); tell(p, { t: 'at', ...await rb.where() });
   rb.connected(p.name); $('who').textContent = p.name + ' متحكم في الكمبيوتر دلوقتي'; $('live').hidden = false; devices();
 }
 const tell = (p, m) => { if (p.ctl?.readyState === 'open') p.ctl.send(JSON.stringify(m)); };
